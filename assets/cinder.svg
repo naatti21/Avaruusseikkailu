@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="680" viewBox="0 0 480 340">
+  <title>Cinder Outpost</title>
+  <defs>
+    <linearGradient id="rock" x1=".2" y1="0" x2=".6" y2=".9">
+      <stop stop-color="#cba680"/><stop offset=".4" stop-color="#695460"/><stop offset=".75" stop-color="#332d42"/><stop offset="1" stop-color="#151a2b"/>
+    </linearGradient>
+    <linearGradient id="metal">
+      <stop stop-color="#a58569"/><stop offset=".18" stop-color="#ecc48a"/><stop offset=".45" stop-color="#ad6138"/>
+      <stop offset=".8" stop-color="#442e30"/><stop offset="1" stop-color="#694036"/>
+    </linearGradient>
+    <radialGradient id="fire">
+      <stop stop-color="#ffedb9"/><stop offset=".16" stop-color="#ffab46"/><stop offset="1" stop-color="#f45523" stop-opacity="0"/>
+    </radialGradient>
+    <g id="ore">
+      <path d="m-14-6 10-7 12 4 8 11-7 10-15 2-10-8z" fill="#4a4353"/>
+      <path d="m-14-6 10-7 12 4-6 4-12 5z" fill="#bd9879"/>
+      <path d="M-10 0 2-5 9 12-6 14Z" fill="url(#rock)"/>
+    </g>
+    <g id="silo">
+      <path d="M-16 0V-66L-7-78H7L16-66V0Z" fill="url(#metal)" stroke="#272731" stroke-width="2"/>
+      <path d="M-17-59H17M-17-44H17M-17-14H17" stroke="#21283a" stroke-width="6"/>
+      <path d="M-16-57H7M-16-42H7M-16-12H7" stroke="#e9b470" stroke-width="2"/>
+      <path d="M-9-70V-82H8V-70" fill="#4f5260"/>
+      <path d="M-7-82H6" stroke="#f49859" stroke-width="2"/>
+    </g>
+    <g id="crane">
+      <path d="M0 0 11-81H17L24 0Z" fill="#202738" stroke="#dfa566" stroke-width="4"/>
+      <path d="m6-10 14-14-12-13 11-11-9-12 7-11" stroke="#ac682f" stroke-width="3" fill="none"/>
+      <path d="M-80-43 13-84 51-56" stroke="#c5a078" fill="none" stroke-width="2"/>
+      <path d="M-91-48 54-62V-48L-91-38Z" fill="#313343" stroke="#df994b" stroke-width="4"/>
+      <path d="m-79-46 12 5 10-8 12 6 10-9 12 7 11-9 12 7 11-10 12 8 12-10" fill="none" stroke="#bd773f" stroke-width="3"/>
+      <path d="M-80-40V-2M-72-40V-2" stroke="#8da2a9" stroke-width="2"/>
+      <path d="m-86 0 6-7h9l5 8-11 9Z" fill="#cc8243"/>
+      <path d="M-1-59H28V-35H-1Z" fill="#7c5145" stroke="#e1c18c" stroke-width="2"/>
+      <path d="M1-54H20V-45H1Z" fill="#2ec5ad"/>
+      <circle cx="13" cy="-84" r="9" fill="url(#fire)"/>
+    </g>
+  </defs>
+  <use href="#ore" x="48" y="215"/><use href="#ore" x="394" y="269"/>
+  <use href="#ore" transform="translate(87 252) scale(.5)"/><use href="#ore" transform="translate(350 297) scale(.64)"/>
+  <use href="#ore" transform="translate(420 209) scale(.6)"/>
+  <path d="M67 184 102 144 163 134 206 103 305 116 377 144 412 187 376 238 321 261 301 294 248 319 204 305 164 280 140 248 96 236Z" fill="url(#rock)" stroke="#876e65" stroke-width="2"/>
+  <path d="m67 184 35-40 61-10-36 20-6 29-34 25zm75 56 41-28 25 15-37 32 33 46-40-25z" fill="#947261"/>
+  <path d="m87 208 34-25 34 31-15 34-44-12zm121 19 29 18-33 60-33-46zm81 27 72-37-40 44-20 33-53 25z" fill="#302b3b"/>
+  <path d="m204 305 33-60 12 38-1 36zm117-44 40-44 51-30-36 51z" fill="#1c2032"/>
+  <path d="m89 190 24-18 25 12 29-24 13 9-44 45-10-22-19 18zm178 39 45 4-23 21-40 29zm86-69 24-16 35 43-51 30 17-31z" fill="#56414a"/>
+  <path d="m112 219 22 17-12-18 21-14m48 50 24-18-4 14 11 8m64 16 16-28 21-2m34-15 19-16" fill="none" stroke="#ed8a43" stroke-width="2"/>
+  <use href="#crane" transform="translate(303 151) scale(-1.32 1.32)"/>
+  <use href="#crane" transform="translate(117 173) scale(1.05)"/>
+  <use href="#silo" transform="translate(218 141) scale(1.1 1.32)"/>
+  <use href="#silo" transform="translate(254 151) scale(.96 1.1)"/>
+  <path d="M134 144 219 122 355 149 383 175 244 209 111 173Z" fill="#827466" stroke="#d7ae7a" stroke-width="3"/>
+  <path d="m111 173 133 36 139-34-12 28-126 35-124-36Z" fill="#202837" stroke="#706157" stroke-width="3"/>
+  <path d="m117 182 127 36 135-35" stroke="#e1a24e" stroke-width="6" stroke-dasharray="10 5" fill="none"/>
+  <path d="M156 159V99L181 87 209 96V171Z" fill="#354455" stroke="#9d927d" stroke-width="2"/>
+  <path d="M156 99 181 87V165L156 159Z" fill="#aa805a"/>
+  <path d="M150 103 181 111 214 101V118L181 129 150 120Z" fill="#101e2b" stroke="#d6965c" stroke-width="3"/>
+  <path d="M153 111 181 119 210 110" fill="none" stroke="#63e8df" stroke-width="5" stroke-dasharray="5 3"/>
+  <path d="M170 93V56M177 92V35M190 92V67" stroke="#a19583" stroke-width="3"/>
+  <circle cx="177" cy="35" r="12" fill="url(#fire)"/>
+  <use href="#silo" transform="translate(301 177) scale(.95 .85)"/>
+  <use href="#silo" transform="translate(332 169) scale(.95 .73)"/>
+  <path d="m158 167 49-27 79 15 9 36-79 32-52-15Z" fill="#614238" stroke="#efaf61" stroke-width="2"/>
+  <path d="m158 167 49-27 79 15-74 26z" fill="#d2a066"/>
+  <path d="m165 166 48 14 3 43-52-15z" fill="url(#metal)"/>
+  <path d="m222 189 54-21 6 21-56 22z" fill="#141b29" stroke="#ffa24c" stroke-width="4"/>
+  <path d="m228 194 43-17m-42 23 43-17" stroke="#ffbd61" stroke-width="3" stroke-dasharray="3 2"/>
+  <path d="m224 211 57-22 32 23-58 24z" fill="#435163" stroke="#ad9374" stroke-width="2"/>
+  <path d="m234 211 22 17m19-33 24 18" stroke="#2ec5ad" stroke-width="3" stroke-dasharray="6 3"/>
+  <circle cx="251" cy="188" r="36" fill="url(#fire)" opacity=".6"/>
+  <path d="M181 175v43l-22 14v20m38-72v44l-22 14v21m176-82v37l-19 12v16" stroke="#192131" fill="none" stroke-width="9"/>
+  <path d="M179 175v43l-22 14v20m38-72v44l-22 14v21m176-82v37l-19 12v16" stroke="#ba703c" fill="none" stroke-width="4"/>
+</svg>

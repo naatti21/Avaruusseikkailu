@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 240 240">
+  <title>Orion Reach</title>
+  <defs>
+    <clipPath id="disc"><circle cx="120" cy="120" r="117"/></clipPath>
+    <radialGradient id="ocean" cx=".28" cy=".24" r=".78">
+      <stop stop-color="#92e5e3"/><stop offset=".41" stop-color="#228eb1"/><stop offset=".8" stop-color="#164869"/><stop offset="1" stop-color="#101e38"/>
+    </radialGradient>
+    <radialGradient id="night" cx=".29" cy=".27" r=".75">
+      <stop offset=".33" stop-color="#102448" stop-opacity="0"/><stop offset=".62" stop-color="#0e2043" stop-opacity=".22"/>
+      <stop offset=".86" stop-color="#080f1b" stop-opacity=".9"/><stop offset="1" stop-color="#0c1932"/>
+    </radialGradient>
+    <radialGradient id="air">
+      <stop offset=".86" stop-color="#65eeff" stop-opacity="0"/><stop offset=".98" stop-color="#57d4da" stop-opacity=".25"/><stop offset="1" stop-color="#c1ffff" stop-opacity=".85"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#disc)">
+    <circle cx="120" cy="120" r="117" fill="url(#ocean)"/>
+    <g fill="#2ec5ad" stroke="#7ee8c8" stroke-width="2" stroke-linejoin="round">
+      <path d="M7 86 41 41 67 35 71 42 98 37 94 48 78 54 88 60 113 57 133 67 124 76 100 74 87 90 81 110 64 111 53 130 43 118 48 101 19 110 10 101Z"/>
+      <path d="m73 131 15-12 5 7 28-2 17 10 16 19-9 10-22 8-7 12-10 2-17 26-9-15 5-18-15-17-1-18z"/>
+      <path d="m120 28 25-16 45 4 38 55-17 20-23-9-12 26-13-7-8-21 7-14-19-13 9-7z"/>
+      <path d="m180 124 10-10 14 9 19-15 21 6-14 68-43-13-6-17-9-8z"/>
+    </g>
+    <path d="m14 90 44-40 14 7-34 34 31-20 23 1-30 14-10 20-9-14zm63 53 19-10 19 4 25 17-28-3-7 14-17-15-5 8zm94-108 29 24-24 3-10-10z" fill="#14877e"/>
+    <path d="m23 83 21-16 19-4 7 8-29 5zm65 70 15 15-8 12zm46-43 8-7 8 4-5 10zm-9-8 6-5 3 6-5 2z" fill="#b9ddab"/>
+    <g fill="#ecffff" opacity=".8">
+      <path d="M19 48Q78-2 164 5L132 21 111 19 96 30 55 34Z"/>
+      <path d="M-5 141Q28 112 74 112T157 86Q131 111 94 115T34 127L4 149Z"/>
+      <path d="M11 173Q23 144 69 143L45 150Q75 141 88 149 53 148 34 164L19 186Z"/>
+      <path d="M104 60Q155 54 184 32L166 49 187 44Q155 65 104 60Z"/>
+      <path d="M89 199Q124 169 169 166T238 126Q223 164 184 167L199 172 143 179Z"/>
+    </g>
+    <g fill="none" stroke="#f1ffff" stroke-width="2.5" opacity=".65">
+      <path d="M5 97Q14 65 90 43M3 149Q27 123 82 122M96 156Q119 147 159 149M65 199Q128 154 182 158M30 58Q69 34 106 34"/>
+      <path d="M139 92C201 76 205 113 172 116S137 95 163 95 182 110 162 106" stroke-width="5"/>
+    </g>
+    <circle cx="120" cy="120" r="117" fill="url(#night)"/>
+    <circle cx="120" cy="120" r="117" fill="url(#air)"/>
+  </g>
+</svg>

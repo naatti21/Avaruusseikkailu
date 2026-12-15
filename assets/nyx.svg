@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 240 240">
+  <title>Nyx Drift</title>
+  <defs>
+    <clipPath id="limb"><circle cx="120" cy="120" r="117"/></clipPath>
+    <linearGradient id="sand" x2=".22" y2="1">
+      <stop stop-color="#ffebbc"/><stop offset=".39" stop-color="#e1c18c"/><stop offset=".75" stop-color="#bd795e"/><stop offset="1" stop-color="#834c74"/>
+    </linearGradient>
+    <radialGradient id="shade" cx=".24" cy=".24" r=".83">
+      <stop offset=".1" stop-color="#ffeed2" stop-opacity=".18"/><stop offset=".43" stop-color="#703f60" stop-opacity=".05"/>
+      <stop offset=".69" stop-color="#533565" stop-opacity=".6"/><stop offset=".86" stop-color="#211837" stop-opacity=".96"/><stop offset="1" stop-color="#080f1b"/>
+    </radialGradient>
+    <radialGradient id="dust">
+      <stop offset=".9" stop-color="#bb82cc" stop-opacity="0"/><stop offset="1" stop-color="#ffc995" stop-opacity=".6"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#limb)">
+    <rect width="240" height="240" fill="url(#sand)"/>
+    <g transform="rotate(22 120 120)">
+      <path d="M0 26Q105 67 230 19L246 58Q141 110 0 49Z" fill="#a16b75"/>
+      <path d="M0 35C39 61 99 53 141 65L237 35Q209 65 138 71L161 74Q68 77 0 48Z" fill="#795178"/>
+      <path d="M-6 71C78 107 141 61 246 81L226 91C183 85 146 92 126 100Q37 109-6 83Z" fill="#f3d9aa"/>
+      <path d="M-4 97Q48 118 111 107C172 87 205 123 247 93L244 140Q164 165 104 138 54 126-6 132Z" fill="#956483"/>
+      <path d="M-10 101C43 123 90 106 108 114Q154 136 203 116L184 132Q76 123 33 127L-10 117Z" fill="#604472"/>
+      <path d="M-10 141Q65 128 111 147T248 148L246 163Q197 186 123 167C86 151 73 153 38 155L-3 167Z" fill="#edb77e"/>
+      <path d="M-10 161C46 156 78 146 118 170Q164 198 237 173L231 207Q201 208 130 202T0 189Z" fill="#754771"/>
+      <path d="M20 183Q65 163 120 184T220 192M2 91Q78 116 147 88M8 36Q48 47 108 50M40 204Q111 190 177 218" stroke="#fadcaa" stroke-width="3" fill="none"/>
+      <ellipse cx="92" cy="124" rx="43" ry="20" fill="#f1c088"/>
+      <ellipse cx="93" cy="123" rx="36" ry="16" fill="#ae6871"/>
+      <ellipse cx="96" cy="122" rx="25" ry="12" fill="#693e68"/>
+      <path d="M42 133C55 109 118 102 121 124 114 108 69 118 65 129L84 123Z" fill="#ffe5ae"/>
+      <g fill="none" stroke="#ffe0ab" stroke-width="1.7">
+        <path d="M0 69Q35 84 94 80T220 65M149 138Q200 143 238 120M32 172Q72 157 110 172M62 36Q156 45 172 28"/>
+      </g>
+    </g>
+    <circle cx="120" cy="120" r="117" fill="url(#shade)"/>
+    <circle cx="120" cy="120" r="117" fill="url(#dust)"/>
+  </g>
+</svg>

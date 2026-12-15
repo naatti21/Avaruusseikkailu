@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 48 48">
+  <title>Postisäkit</title>
+  <path d="M6 17 29 4l9 15Z" fill="#6ba6b7" stroke="#b6dce7" stroke-width="2"/>
+  <rect x="3" y="13" width="42" height="28" rx="4" fill="#e1c18c" stroke="#ffe8be" stroke-width="2"/>
+  <path d="m5 39 15-14m23 14L28 25" stroke="#9e6849" stroke-width="2"/>
+  <path d="m4 15 20 15 20-15" fill="#ffebc5" stroke="#9e6849" stroke-width="2"/>
+  <circle cx="24" cy="29" r="6" fill="#218e8b" stroke="#12454c" stroke-width="2"/>
+  <path d="M21 29h6" stroke="#a3f7de" stroke-width="2"/>
+</svg>

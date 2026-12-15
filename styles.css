@@ -27,12 +27,30 @@ canvas{display:block;width:100%;height:100%}.hud{position:absolute;top:14px;left
 .map-node small{display:block;color:#9dbbcf;font-size:9px;margin-top:3px;font-weight:500}
 .map-node.current{border-color:#7af1bb;box-shadow:0 0 0 2px #165e4e}.map-node:disabled{opacity:.7}
 .log-overlay{padding:43px 15px 15px}.log-row{padding:11px 8px;border-bottom:1px solid #2a4558;font-size:13px;color:#dcebf6}.log-row small{display:block;color:#95b3c7;margin-top:5px}
-.station-overlay{display:flex;align-items:center;justify-content:center;padding:16px}.station-emblem{width:150px;height:150px;border:2px solid #407994;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 0 50px #4caac52a;font-size:62px;color:#7bd7d4}
+.station-overlay{
+  display:flex;align-items:center;justify-content:center;padding:16px;
+  background:radial-gradient(ellipse at 48% 47%,#258a9440,transparent 70%);
+}
+.station-emblem{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+
 dialog{border:1px solid #4d7d90;border-radius:17px;padding:20px;background:#102133;color:#f2f8fd;max-width:min(90vw,400px);box-shadow:0 20px 90px #000c}
 dialog::backdrop{background:#000b}dialog p{font-size:13px;line-height:1.5;color:#aacae1}dialog label{font-size:13px;display:block;margin-bottom:6px}dialog input{width:100%;padding:12px;border:1px solid #557789;border-radius:10px;background:#091624;color:#fff;font-size:16px}.validation{min-height:17px;color:#ffcba3!important}.dialog-actions{display:flex;gap:7px;margin-top:9px}.dialog-actions button{min-height:43px}
 @media(max-height:710px){#viewport{height:35dvh;min-height:210px}.topbar{min-height:66px;padding-top:10px}.panel{min-height:68px}.bottomnav button{min-height:46px}}
-@media(min-width:620px){#viewport{height:52dvh;max-height:480px}}.station-overlay.board{flex-direction:column;align-items:stretch;justify-content:center;gap:8px;padding:12px}
-.contract{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:10px;row-gap:2px;align-items:center;text-align:left;min-height:56px;padding:9px 13px;border-radius:12px;border:1px solid #3a7390;background:#102b40ee;color:#eaf8ff}
-.contract strong{font-size:14px}.contract .to{grid-column:1;font-size:12px;color:#9fc4d8}.contract .pay{grid-column:2;grid-row:1/3;font-weight:800;font-size:15px;color:#9bf1d9;font-variant-numeric:tabular-nums}
+@media(min-width:620px){#viewport{height:52dvh;max-height:480px}}
+.station-overlay.board{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:7px;padding:8px 10px 10px}
+.board .station-emblem{flex:1 0 42px;min-height:0;height:0}
+.contract{
+  display:grid;grid-template-columns:36px minmax(0,1fr) auto;grid-template-rows:auto auto;
+  column-gap:9px;row-gap:2px;align-items:center;flex:none;text-align:left;
+  min-height:56px;padding:8px 10px;border-radius:12px;border:1px solid #3a7390;background:#102b40ee;color:#eaf8ff;
+}
+.cargo-icon{grid-row:1/3;width:36px;height:36px}
+.contract strong{font-size:14px;overflow-wrap:anywhere}
+.contract .to{grid-column:2;font-size:12px;color:#9fc4d8}
+.contract .pay{grid-column:3;grid-row:1/3;font-weight:800;font-size:15px;color:#9bf1d9;font-variant-numeric:tabular-nums}
 .contract:focus-visible{outline:3px solid #b3e9ec;outline-offset:2px}.contract:active{background:#18405a}
 .map-node.target{border-color:#e1c18c;box-shadow:0 0 0 2px #6b5530,0 0 18px #e1c18c55}.map-node.target small{color:#f0d39f}
+@media(max-height:710px){
+  .station-overlay.board{gap:4px;padding-block:4px}
+  .contract{min-height:48px;padding-block:4px}
+}

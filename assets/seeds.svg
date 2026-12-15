@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 48 48">
+  <title>Siemenpankki</title>
+  <path d="M9 34V19a15 15 0 0 1 30 0v15Z" fill="#123d49" stroke="#7fc4c8" stroke-width="2"/>
+  <path d="M23 27Q10 27 12 16q12-1 11 11m1-5q0-12 12-12 0 11-12 12" fill="#8fe49e"/>
+  <path d="M24 35V21l7-7m-7 13-7-7" stroke="#2ec5ad" stroke-width="2" fill="none"/>
+  <path d="M7 33h34v6l-5 5H12l-5-5z" fill="#668ba2" stroke="#bdd5e0" stroke-width="2"/>
+  <path d="M10 38h28" stroke="#152d45" stroke-width="3"/>
+  <path d="M19 38h10" stroke="#e1c18c" stroke-width="3"/>
+</svg>

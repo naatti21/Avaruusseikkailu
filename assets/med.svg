@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 48 48">
+  <title>Lääkintätarvikkeet</title>
+  <path d="M16 14V8h16v6" stroke="#bce2e5" stroke-width="4" fill="none"/>
+  <rect x="3" y="12" width="42" height="30" rx="6" fill="#198783" stroke="#9be9df" stroke-width="2"/>
+  <path d="M4 20h40v9H4z" fill="#2ec5ad"/>
+  <path d="M9 13v28m30-28v28" stroke="#0f4557" stroke-width="3"/>
+  <path d="M20 17h8v6h6v8h-6v6h-8v-6h-6v-8h6Z" fill="#f0ffeb"/>
+</svg>
