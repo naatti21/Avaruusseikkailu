@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 340" width="960" height="680">
+  <title>Kestrel Port</title>
+  <defs>
+    <linearGradient id="alloy">
+      <stop stop-color="#52778a"/><stop offset=".16" stop-color="#b3d2d7"/><stop offset=".32" stop-color="#eff4de"/>
+      <stop offset=".54" stop-color="#82a8b8"/><stop offset=".74" stop-color="#355369"/><stop offset=".95" stop-color="#122339"/><stop offset="1" stop-color="#698892"/>
+    </linearGradient>
+    <linearGradient id="deck" x2=".8" y2=".6">
+      <stop stop-color="#f8f2d4"/><stop offset=".45" stop-color="#b2d1d6"/><stop offset="1" stop-color="#44687c"/>
+    </linearGradient>
+    <linearGradient id="shadow" x2=".4" y2="1">
+      <stop stop-color="#335671"/><stop offset="1" stop-color="#080f1b"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".7" y2=".8">
+      <stop stop-color="#5aefda"/><stop offset=".4" stop-color="#218c91"/><stop offset="1" stop-color="#103452"/>
+    </linearGradient>
+    <radialGradient id="lamp">
+      <stop stop-color="white"/><stop offset=".12" stop-color="#90fff2"/><stop offset=".35" stop-color="#2ec5ad" stop-opacity=".6"/><stop offset="1" stop-color="#2ec5ad" stop-opacity="0"/>
+    </radialGradient>
+    <g id="beacon"><circle r="13" fill="url(#lamp)"/><circle r="1.7" fill="#ecffff"/></g>
+    <g id="wing" stroke-linejoin="round">
+      <path d="M206 167 57 112 18 123 26 137 154 203 205 198Z" fill="#102337" stroke="#7193a0"/>
+      <path d="M198 179 28 130 58 112 205 159Z" fill="url(#deck)"/>
+      <path d="M181 164 54 121 18 123 26 131 166 188Z" fill="url(#deck)"/>
+      <path d="M148 167 39 126 60 125 165 159Z" fill="url(#glass)" stroke="#1b4c5a" stroke-width="2"/>
+      <path d="m66 128-7 6m25 0-8 7m27-1-8 8m28-1-9 8m29-2-10 10" stroke="#80c7c7"/>
+      <path d="m34 139 90 44" stroke="#2ec5ad" stroke-width="3" stroke-dasharray="14 3 2 3"/>
+      <path d="m66 151 25 12 4 9-21-10zm37 18 24 11 8 11-27-13z" fill="#385a6e"/>
+      <path d="m44 130 14 6 2 6-14-6zm68 27 8 3 4 7-9-4" fill="#e1c18c"/>
+      <use href="#beacon" x="22" y="126"/>
+    </g>
+    <g id="spire">
+      <path d="M-1 0V-40" stroke="#9abac4" stroke-width="2"/>
+      <path d="M-9 21V-9L-4-17H4L9-9V21" fill="url(#alloy)"/>
+      <path d="M-9-6H9M-9 3H9" stroke="#102337" stroke-width="5"/>
+      <path d="M-8-6H6M-8 3H6" stroke="#85fff1" stroke-width="2" stroke-dasharray="3 2"/>
+      <circle cx="-1" cy="-40" r="2" fill="#ffc585"/>
+    </g>
+    <g id="dock">
+      <path d="M-100 7Q-102 44 0 48T100 7V0H-100Z" fill="url(#shadow)" stroke="#4d6c80"/>
+      <ellipse rx="100" ry="33" cy="8" fill="#0c1a2e"/>
+      <path d="M-98 13C-83 52 83 52 98 13" fill="none" stroke="#6bfff1" stroke-width="4" stroke-dasharray="3 3 9 2"/>
+      <path d="M-100 0V9C-93 54 93 54 100 9V0" fill="url(#alloy)"/>
+      <ellipse rx="100" ry="33" fill="url(#deck)" stroke="#c1e1e3"/>
+      <ellipse rx="88" ry="28" fill="#18384b" stroke="#547b86" stroke-width="3"/>
+      <ellipse rx="80" ry="24" fill="url(#deck)" stroke="#e1c18c" stroke-width="3"/>
+      <path d="m-79 0-20 1m36 17-11 5m38 0-6 7M0 24v9m36-10 6 7m21-12 11 5M79 0h20" stroke="#47687b" stroke-width="2"/>
+    </g>
+    <g id="pier">
+      <path d="M164 184 90 236 91 250 112 258 201 213 201 199Z" fill="#11253c" stroke="#628493"/>
+      <path d="M164 184 90 236 112 243 201 199Z" fill="url(#deck)"/>
+      <path d="m102 236 69-45 12 5-71 43" fill="#1e4558"/>
+      <path d="m117 248 72-37" stroke="#6ff3de" stroke-dasharray="8 3 2 3" stroke-width="3"/>
+      <path d="m90 236 22 7v15l-21-8" fill="url(#alloy)"/>
+      <path d="m95 241 12 4v7l-12-5" fill="#13243a"/>
+      <use href="#beacon" x="95" y="244"/>
+    </g>
+  </defs>
+  <g transform="rotate(-8 240 170)">
+    <use href="#wing"/><use href="#wing" transform="translate(480) scale(-1 1)"/>
+    <path d="M224 259 237 315H243L256 259Z" fill="url(#alloy)"/>
+    <path d="M240 298V331M228 293v17m24-22v16" stroke="#8ac4d1" stroke-width="2"/>
+    <path d="M166 203 181 241 209 265 220 284H260L271 265 299 241 314 203Z" fill="url(#alloy)"/>
+    <use href="#dock" transform="translate(240 259) scale(.38 .43)"/>
+    <use href="#dock" transform="translate(240 231) scale(.65 .6)"/>
+    <use href="#dock" transform="translate(240 195) scale(1.02 .96)"/>
+    <path d="M141 157V194C141 237 339 237 339 194V157" fill="url(#shadow)"/>
+    <use href="#pier"/><use href="#pier" transform="translate(480) scale(-1 1)"/>
+    <path d="M201 199V231Q240 243 279 231V199" fill="url(#alloy)" stroke="#0f273c" stroke-width="3"/>
+    <path d="M211 209V228Q240 236 269 228V209Z" fill="#080f1b" stroke="#ffc572" stroke-width="3"/>
+    <path d="M218 215H262M218 220H262M218 225H262" stroke="#ad7445" stroke-dasharray="4 2"/>
+    <use href="#dock" transform="translate(240 149) scale(1.19 1.06)"/>
+    <path d="M177 145 194 104 286 104 303 145C295 174 185 174 177 145" fill="url(#alloy)"/>
+    <path d="M196 128Q240 150 284 128L294 146Q240 174 186 146Z" fill="url(#glass)"/>
+    <path d="M191 139Q240 164 289 139" stroke="#a2eee3" fill="none" stroke-width="3" stroke-dasharray="2 5"/>
+    <use href="#spire" transform="translate(185 108) scale(.8)"/>
+    <use href="#spire" transform="translate(295 108) scale(.8)"/>
+    <use href="#dock" transform="translate(240 103) scale(.63 .57)"/>
+    <use href="#spire" transform="translate(240 70) scale(1.2 1.5)"/>
+    <path d="M204 102 217 70 263 70 276 102Q240 120 204 102" fill="url(#alloy)"/>
+    <use href="#dock" transform="translate(240 70) scale(.33 .35)"/>
+    <path d="M222 96 240 89 258 96 240 93Z" fill="#13374a"/>
+    <use href="#beacon" x="121" y="151"/><use href="#beacon" x="359" y="151"/>
+    <use href="#beacon" x="240" y="329"/>
+  </g>
+</svg>

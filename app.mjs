@@ -5,6 +5,14 @@ import {SYSTEMS,LINKS,TANK_PRICE,BIG_TANK_FUEL,system,linked,generatedName,targe
 const $=id=>document.getElementById(id);
 const canvas=$('space'),ctx=canvas.getContext('2d');
 const viewport=$('viewport'),overlay=$('overlay'),panel=$('panel'),actions=$('actions');
+// Resolve local artwork once, outside the flight loop.
+const systemArt = new Map(SYSTEMS.map(({id}) => {
+  const image = new Image();
+  image.src = './assets/' + id + '.svg';
+  image.alt = '';
+  image.className = 'station-emblem';
+  return [id, image];
+}));
 const STORE='avaruusseikkailu-save-v1';
 let state;try{state=restore(localStorage.getItem(STORE));}catch{state=initialState();}
 let tab='cockpit',thrusting=false,lastTime=0,feedback='';
@@ -43,18 +51,16 @@ function contractLine(c){return cargoName(c.cargo)+' → '+system(c.to).name;}
 function renderStation(){
   screen('station');$('hint').textContent='';
   const art=el('div','station-overlay');overlay.append(art);
+  art.append(systemArt.get(state.system));
   const contracts=board(state,state.system);
   if(state.system==='kestrel'&&state.mission==='available'){
     title('Kuljetustarjous · 240 cr','Toimita lääkintäpaketti Vela Junctioniin. Ei aikarajaa, ei pakollista taistelua.','ASEMAN TEHTÄVÄTAULU');
-    art.append(el('div','station-emblem','✦'));
     button('Ota kuljetus',()=>update(acceptMission(state),'Lasti siirretty alukseen.'),'primary');
   }else if(state.mission==='accepted'){
     title('Lääkintälastia kyydissä','Määränpää: Vela Junction. Avaa kartta ja hyppää seuraavaan järjestelmään.','AKTIIVINEN TEHTÄVÄ');
-    art.append(el('div','station-emblem','✦'));
   }else if(state.contract){
     const c=state.contract;
     title(contractLine(c),'Palkkio '+c.reward+' cr maksetaan, kun telakoidut '+system(c.to).name+'iin. Reitti: '+c.hops+' hyppyä.','LASTI KYYDISSÄ');
-    art.append(el('div','station-emblem','▣'));
   }else if(contracts.length){
     const r=rank(state);
     title(system(state.system).name+' · tehtävätaulu','Valitse yksi kuljetus. Taulu vaihtuu jokaisen toimituksen jälkeen. '+
@@ -62,11 +68,14 @@ function renderStation(){
     art.classList.add('board');
     for(const c of contracts){
       const card=el('button','contract');card.type='button';
-      card.append(el('strong','',cargoName(c.cargo)),el('span','to','→ '+system(c.to).name+' · '+c.hops+(c.hops===1?' hyppy':' hyppyä')),el('span','pay',c.reward+' cr'));
+      const icon=el('img','cargo-icon');
+      icon.src='./assets/'+c.cargo+'.svg';
+      icon.alt='';
+      card.append(icon,el('strong','',cargoName(c.cargo)),el('span','to','→ '+system(c.to).name+' · '+c.hops+(c.hops===1?' hyppy':' hyppyä')),el('span','pay',c.reward+' cr'));
       card.addEventListener('click',()=>update(acceptContract(state,c.id),'Sopimus otettu: '+contractLine(c)+'.'));
       art.append(card);
     }
-  }else{title('Telakoitu asemalle','Lennä vapaasti lähistöllä tai valitse hyppy tähtikartalta.','ASEMA');art.append(el('div','station-emblem','✦'));}
+  }else{title('Telakoitu asemalle','Lennä vapaasti lähistöllä tai valitse hyppy tähtikartalta.','ASEMA');}
   button('Lähde lentoon',()=>{tab='cockpit';update(launch(state),'Vedä näkymää sormella ja tutki ympäristöä.');},'primary');
   if(state.fuel<fuelMax(state))button('Tankkaa täyteen',()=>{const n=refuelFull(state);update(n,n===state?'Ei varaa polttoaineeseen.':'Tankattu: ⚡ '+n.fuel+'/'+fuelMax(n)+'.');},'secondary');
   if(state.scanner===1)button('Skanneri II · 120 cr',()=>update(upgradeScanner(state),'Skanneri päivitetty.'),'secondary',state.credits<120);
@@ -200,18 +209,10 @@ function draw(time){
     const a=item.body?targetAngles(state.system):{yaw:.1,pitch:.04};
     const x=w/2+(a.yaw-state.yaw)*w*.79,y=h/2+(a.pitch-state.pitch)*h*.83;
     const rad=clamp(1450/state.distance,11,94);
-    if(item.body){
-      const globe=ctx.createRadialGradient(x-rad*.34,y-rad*.4,1,x,y,rad);
-      globe.addColorStop(0,state.system==='orion'?'#b4d9ba':'#dcc19c');
-      globe.addColorStop(.57,state.system==='orion'?'#4d8c96':'#866e8e');
-      globe.addColorStop(1,'#0a1b27');ctx.fillStyle=globe;
-      ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fill();
-      ctx.strokeStyle='#93d4cd80';ctx.lineWidth=1.2;ctx.stroke();
-    }else{
-      ctx.save();ctx.translate(x,y);ctx.rotate(time*.00008);
-      ctx.strokeStyle='#7acdd7';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,rad*1.3,rad*.5,.4,0,Math.PI*2);ctx.stroke();
-      ctx.lineWidth=1;ctx.strokeRect(-rad*.45,-rad*.45,rad*.9,rad*.9);
-      ctx.fillStyle='#203f4b';ctx.fillRect(-rad*.25,-rad*.25,rad*.5,rad*.5);ctx.restore();
+    const image=systemArt.get(item.id);
+    if(image.complete && image.naturalWidth){
+      const halfWidth=rad*image.naturalWidth/image.naturalHeight;
+      ctx.drawImage(image,x-halfWidth,y-rad,halfWidth*2,rad*2);
     }
     ctx.textAlign='center';ctx.font='11px system-ui';ctx.fillStyle='#cdeef0';
     ctx.fillText(item.body?(state.discoveries[item.id]?.found?bodyName(state,item.id):'TUNTEMATON PLANEETTA'):'ASEMA',x,clamp(y+rad+17,18,h-8));

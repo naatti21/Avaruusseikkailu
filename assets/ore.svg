@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 48 48">
+  <title>Malminäytteet</title>
+  <path d="m3 31 6-16 9-2 6-8 10 5 3 11 7 4 1 9-11 8H12Z" fill="#875444" stroke="#f0c183" stroke-width="2"/>
+  <path d="m3 31 6-16 7 9-4 18zm15-18 6-8 10 5-8 5-10 9zm10 16 9-8 7 4-9 4-7 9Z" fill="#f1bc72"/>
+  <path d="m16 24 10-9 2 14-8 6zM9 15l9-2-2 11zm19 23 7-9-1 13z" fill="#cd7e4c"/>
+  <path d="m12 42 8-7 8 3 6 4zm16-13-2-14 11 6z" fill="#594058"/>
+</svg>
