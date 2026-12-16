@@ -175,7 +175,7 @@ function step(dt){
       else if(I.pir>=1){ship.inter=null;ship.cool=40;const before=G.used(state);state=G.pirateLoss(state);ship.cruise='off';ship.vel.copy(fw).multiplyScalar(150);ship.shake=1;
         note(before>G.used(state)?'Merirosvo vei osan lastista ja vaurioitti runkoa.':'Merirosvo vaurioitti runkoa.');}
     }else if(ship.cool<=0&&Math.random()<G.pirateChance(state,sys,dt))startInterdiction();
-    ship.vel.copy(fw).multiplyScalar(ship.cv);
+    if(ship.cruise==='on')ship.vel.copy(fw).multiplyScalar(ship.cv);
     const ds=stationDist(),dp=ship.pos.distanceTo(WORLD[sys].planet.pos)-WORLD[sys].planet.r;
     if(dp<1800||ds<900){ship.cruise='off';ship.inter=null;ship.vel.copy(fw).multiplyScalar(MAXV*.6);hurt(12);note('Hätäpudotus matkalennosta liian läheltä!');}
   }else{
@@ -186,7 +186,7 @@ function step(dt){
     if(target.kind!=='jump'||ship.inter){ship.jump='off';}
     else{const ang=fw.angleTo(WORLD[sys].jumpDir);if(ang<.26){ship.jcharge+=dt;if(ship.jcharge>=4){doJump();}}else ship.jcharge=Math.max(0,ship.jcharge-dt*2);}
   }
-  ship.pos.addScaledVector(ship.vel,dt);ship.t+=dt;state=G.tick(state,dt);
+  ship.pos.addScaledVector(ship.vel,dt);ship.t+=dt;
   ship.shake=Math.max(0,ship.shake-dt*2);ship.noteT=Math.max(0,ship.noteT-dt);
   collide();
   // Telakointi
@@ -195,7 +195,7 @@ function step(dt){
     if(rad<44&&v1.z<200&&v1.z>110){const sp=ship.vel.length();
       if(sp<40){arrive(id);return;}
       ship.vel.multiplyScalar(-.4);hurt(15);note('Liian kova vauhti telakkaan!');}}
-  if(state.hull<=0){state=G.wreck(state);save();showDock('Alus hajosi. Se hinattiin asemalle, ja oma lasti menetettiin. Tehtävälasti säilyi.');}
+  if(state.hull<=0){state=G.wreck(G.tick(state,ship.t));save();showDock('Alus hajosi. Se hinattiin asemalle, ja oma lasti menetettiin. Tehtävälasti säilyi.');}
 }
 function bounce(nx,ny,nz,depth,scale){
   v3.set(nx,ny,nz);ship.pos.addScaledVector(v3,depth+1);const v=ship.vel.dot(v3);
@@ -220,7 +220,7 @@ function collide(){
   if(dp<40){v2.normalize();bounce(v2.x,v2.y,v2.z,40-dp,.3);}
 }
 function arrive(id){
-  const t=ship.t,{state:s,paid}=G.dock(state,id,t);state=s;save();
+  const t=ship.t,{state:s,paid}=G.dock(G.tick(state,t),id,t);state=s;save();
   const lines=paid.map(c=>'Toimitettu: '+G.good(c.good).name+' '+c.qty+' → +'+c.pay+' cr'+(c.pay>c.reward?' (aikabonus)':''));
   showDock(lines.join('\n')||('Telakoitu ajassa '+fmt(t)+'.'));
 }
@@ -311,7 +311,7 @@ function hudText(){
   if(mode!=='fly')return;if((hudTick=(hudTick+1)%6))return;
   const sp=ship.cruise==='on'?ship.cv:ship.vel.length();
   $('stats').textContent=speed(sp)+'\nkaasu '+Math.round(ship.throttle*100)+' %\nrunko '+Math.round(state.hull)+' %\n'+fmt(ship.t);
-  $('goal').textContent=state.contracts.length?state.contracts.map(c=>{const l=c.limit-c.elapsed;return G.good(c.good).name+' '+c.qty+' → '+G.station(c.to).name+(l>0?' · bonus '+fmt(l):'');}).join('\n')
+  $('goal').textContent=state.contracts.length?state.contracts.map(c=>{const l=c.limit-c.elapsed-ship.t;return G.good(c.good).name+' '+c.qty+' → '+G.station(c.to).name+(l>0?' · bonus '+fmt(l):'');}).join('\n')
     :'Ei tehtävää. Lennä asemalle ja ota rahtia tai käy kauppaa.';
   $('target').textContent='KOHDE ▸ '+target.name;
   const z=.25/1.25,tf=$('thrFill');$('thrZero').style.bottom=(z*100)+'%';
@@ -335,7 +335,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
 
 // ---------- Ohjaimet ----------
 const stick=$('stick'),knob=$('knob');
-function stickMove(e){const r=stick.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}knob.style.transform='translate('+x*45+'px,'+y*45+'px)';const dz=v=>Math.abs(v)<.08?0:v;input.sx=dz(x);input.sy=dz(y);}
+function stickMove(e){const r=stick.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);const l=Math.hypot(x,y);if(l>1){x/=l;y/=l;}const k=r.width*.31;knob.style.transform='translate('+x*k+'px,'+y*k+'px)';const dz=v=>Math.abs(v)<.08?0:v;input.sx=dz(x);input.sy=dz(y);}
 stick.addEventListener('pointerdown',e=>{e.preventDefault();stick.setPointerCapture(e.pointerId);stickMove(e);});
 stick.addEventListener('pointermove',e=>{if(stick.hasPointerCapture(e.pointerId))stickMove(e);});
 for(const ev of ['pointerup','pointercancel'])stick.addEventListener(ev,()=>{input.sx=input.sy=0;knob.style.transform='';});

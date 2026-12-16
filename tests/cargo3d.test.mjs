@@ -64,6 +64,10 @@ test('refuel, repair and upgrades cost credits and cap at max',()=>{
   s=G.upgrade(G.upgrade(s,'shield'),'shield');assert.equal(G.shieldFactor(s),.45);
   assert.equal(G.upgrade(s,'shield'),s);
 });
+test('a broke pilot with an empty tank gets emergency fuel',()=>{
+  const s={...G.initialState(),fuel:0,credits:10};const r=G.refuel(s);
+  assert.equal(r.fuel,1);assert.equal(r.credits,10);assert.equal(G.refuel(r),r);
+});
 test('pirates take a third of owned cargo but spare contract cargo; shield reduces damage',()=>{
   let s=G.buy(G.initialState(),'food',6);const c=G.board(s).find(x=>x.qty<=2)||G.board(s)[0];
   s={...s,contracts:[{...c,qty:2}]};

@@ -91,6 +91,7 @@ export function accept(s,id){
   return {...s,contracts:[...s.contracts,c]};
 }
 export function abandon(s,id){return {...s,contracts:s.contracts.filter(c=>c.id!==id)};}
+// Called once per flight (at docking or wreck), not per frame.
 export function tick(s,dt){
   if(s.at||!s.contracts.length)return s;
   return {...s,contracts:s.contracts.map(c=>({...c,elapsed:c.elapsed+dt}))};
@@ -116,6 +117,8 @@ export function jump(s,toSystem){
 }
 export function refuel(s){
   if(!s.at||s.fuel>=TANK)return s;
+  // Emergency fuel: a broke pilot with an empty tank always gets one jump home.
+  if(s.fuel===0&&s.credits<FUEL_PRICE)return {...s,fuel:1};
   const n=Math.min(TANK-s.fuel,Math.floor(s.credits/FUEL_PRICE));
   return n<1?s:{...s,fuel:s.fuel+n,credits:s.credits-n*FUEL_PRICE};
 }
