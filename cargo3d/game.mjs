@@ -124,7 +124,7 @@ export function refuel(s){
 }
 export function repair(s){
   if(!s.at||s.hull>=100)return s;
-  const n=Math.min(100-Math.round(s.hull),Math.floor(s.credits/REPAIR_PRICE));
+  const n=Math.min(Math.ceil(100-s.hull),Math.floor(s.credits/REPAIR_PRICE));
   return n<1?s:{...s,hull:Math.min(100,s.hull+n),credits:s.credits-n*REPAIR_PRICE};
 }
 export function upgrade(s,key){
@@ -137,7 +137,8 @@ export const driveFactor = s => UPGRADES.drive.values[s.up.drive];
 export function damage(s,amount){return {...s,hull:Math.max(0,s.hull-amount*shieldFactor(s))};}
 
 export const cargoValue = (s,st) => Object.entries(s.cargo).reduce((a,[g,n])=>a+n*good(g).base,0)+s.contracts.reduce((a,c)=>a+c.qty*good(c.good).base,0);
-export function pirateChance(s,system,dt){return systemOf(system).danger*(cargoValue(s)>0?1:.2)*dt;}
+// value can be passed in so the flight loop does not rebuild it every frame.
+export function pirateChance(s,system,dt,value=cargoValue(s)){return systemOf(system).danger*(value>0?1:.2)*dt;}
 // Pirates take a third (rounded up) of each owned good; contract cargo is spared.
 export function pirateLoss(s){
   const cargo={};let lost=0;

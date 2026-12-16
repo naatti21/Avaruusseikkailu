@@ -83,11 +83,14 @@ for(const [sid,w] of Object.entries(WORLD)){
     m.position.set(center.x+Math.cos(a)*d,center.y+Math.sin(b)*d*.5,center.z+Math.sin(a)*d);m.rotation.set(r()*6,r()*6,r()*6);m.userData.r=sc;m.userData.spin=(r()-.5)*.4;grp.add(m);rocks[sid].push(m);}
 }
 
+// Valmiit listat pelisilmukkaa varten: ei Object.entries/values-kutsuja ruuduittain.
+const STATION_LIST=Object.entries(stationObj).map(([id,o])=>({id,o,sys:G.station(id).system}));
+const SYS_STATIONS={};for(const k of Object.keys(WORLD))SYS_STATIONS[k]=Object.values(WORLD[k].stations);
 // ---------- Lennon tila ----------
 const MAXV=250,REV=60;
 const ship={pos:new T.Vector3(),vel:new T.Vector3(),q:new T.Quaternion(),rate:new T.Vector3(),throttle:0,cruise:'off',charge:0,cv:0,t:0,shake:0,
   jump:'off',jcharge:0,inter:null,cool:20,note:'',noteT:0};
-let sys='kestrel',target=null,targetIdx=0,mode='intro',invert=false;
+let cargoVal=0,sys='kestrel',target=null,targetIdx=0,mode='intro',invert=false;
 const input={sx:0,sy:0,roll:0,keys:{}};
 // Väliaikaiset vektorit: ei varauksia pelisilmukassa
 const v1=new T.Vector3(),v2=new T.Vector3(),v3=new T.Vector3(),fw=new T.Vector3(),q1=new T.Quaternion(),e1=new T.Euler();
@@ -115,9 +118,9 @@ function cycleTarget(){const list=targetList();targetIdx=(targetIdx+1)%list.leng
 function targetPoint(out){return target.kind==='jump'?out.copy(WORLD[sys].jumpDir).multiplyScalar(1e6).add(ship.pos):out.copy(target.pos);}
 
 function nearest(){let d=1e12;const w=WORLD[sys];d=Math.min(d,ship.pos.distanceTo(w.planet.pos)-w.planet.r);
-  for(const s of Object.values(w.stations))d=Math.min(d,ship.pos.distanceTo(s.pos));
+  for(const s of SYS_STATIONS[sys])d=Math.min(d,ship.pos.distanceTo(s.pos));
   if(target&&target.kind==='station')d=Math.min(d,ship.pos.distanceTo(target.pos));return d;}
-function stationDist(){let d=1e12;for(const s of Object.values(WORLD[sys].stations))d=Math.min(d,ship.pos.distanceTo(s.pos));return d;}
+function stationDist(){let d=1e12;for(const s of SYS_STATIONS[sys])d=Math.min(d,ship.pos.distanceTo(s.pos));return d;}
 
 function launch(){
   const st=state.at;state=G.undock(state);setSystem(G.station(st).system);
@@ -125,14 +128,15 @@ function launch(){
   // Kamera katsoo -z-suuntaan: nokka osoittaa ulos telakasta.
   ship.pos.copy(S.pos).addScaledVector(S.face,330);ship.q.setFromUnitVectors(v1.set(0,0,-1),S.face);
   ship.vel.copy(S.face).multiplyScalar(40);ship.rate.set(0,0,0);ship.throttle=.15;ship.cruise='off';ship.jump='off';ship.inter=null;ship.t=0;ship.cool=20;
-  pickTarget();mode='fly';$('dock').hidden=true;document.body.className='';hudTick=0;
+  cargoVal=G.cargoValue(state);ship.cv=0;pickTarget();mode='fly';$('dock').hidden=true;document.body.className='';hudTick=0;
   note(target.kind==='jump'?'Lennä ulos ja hyppää: käänny kohteeseen ja paina HYPPY.':'Käänny kohdenuolen suuntaan ja aktivoi matkalento.');
 }
 function setCruise(){
   if(mode!=='fly'||ship.inter)return;
   if(ship.cruise==='off'){if(stationDist()<1200){note('Liian lähellä asemaa matkalennolle (alle 1,2 km).');return;}ship.cruise='charge';ship.charge=0;}
+  else if(ship.cruise==='charge'){ship.cruise='off';}
   else{const fast=ship.cv>6000;ship.cruise='off';ship.vel.copy(forward(v1)).multiplyScalar(Math.min(MAXV,ship.cv));
-    if(fast){hurt(8);note('Liian nopea pudotus! Runko otti iskua.');}}
+    ship.cv=0;if(fast){hurt(8);note('Liian nopea pudotus! Runko otti iskua.');}}
 }
 function setJump(){
   if(mode!=='fly'||!target||target.kind!=='jump'||ship.inter)return;
@@ -172,9 +176,9 @@ function step(dt){
       if(fw.angleTo(I.dir)<.15)I.esc+=dt/4;
       I.pir+=dt/9*(.6+.4*G.shieldFactor(state));
       if(I.esc>=1){ship.inter=null;ship.cool=25;state=G.escaped(state);note('Pakenit merirosvolta!');}
-      else if(I.pir>=1){ship.inter=null;ship.cool=40;const before=G.used(state);state=G.pirateLoss(state);ship.cruise='off';ship.vel.copy(fw).multiplyScalar(150);ship.shake=1;
+      else if(I.pir>=1){ship.inter=null;ship.cool=40;const before=G.used(state);state=G.pirateLoss(state);cargoVal=G.cargoValue(state);ship.cruise='off';ship.vel.copy(fw).multiplyScalar(150);ship.shake=1;
         note(before>G.used(state)?'Merirosvo vei osan lastista ja vaurioitti runkoa.':'Merirosvo vaurioitti runkoa.');}
-    }else if(ship.cool<=0&&Math.random()<G.pirateChance(state,sys,dt))startInterdiction();
+    }else if(ship.cool<=0&&Math.random()<G.pirateChance(state,sys,dt,cargoVal))startInterdiction();
     if(ship.cruise==='on')ship.vel.copy(fw).multiplyScalar(ship.cv);
     const ds=stationDist(),dp=ship.pos.distanceTo(WORLD[sys].planet.pos)-WORLD[sys].planet.r;
     if(dp<1800||ds<900){ship.cruise='off';ship.inter=null;ship.vel.copy(fw).multiplyScalar(MAXV*.6);hurt(12);note('Hätäpudotus matkalennosta liian läheltä!');}
@@ -190,7 +194,7 @@ function step(dt){
   ship.shake=Math.max(0,ship.shake-dt*2);ship.noteT=Math.max(0,ship.noteT-dt);
   collide();
   // Telakointi
-  for(const [id,o] of Object.entries(stationObj)){if(G.station(id).system!==sys)continue;
+  for(const S of STATION_LIST){if(S.sys!==sys)continue;const o=S.o,id=S.id;
     v1.copy(ship.pos).applyMatrix4(o.inv);const rad=Math.hypot(v1.x,v1.y);
     if(rad<44&&v1.z<200&&v1.z>110){const sp=ship.vel.length();
       if(sp<40){arrive(id);return;}
@@ -203,7 +207,7 @@ function bounce(nx,ny,nz,depth,scale){
 }
 function collide(){
   const R=12;
-  for(const [id,o] of Object.entries(stationObj)){if(G.station(id).system!==sys)continue;
+  for(const S of STATION_LIST){if(S.sys!==sys)continue;const o=S.o;
     if(ship.pos.distanceToSquared(o.group.position)>9e5)continue;
     const p=v1.copy(ship.pos).applyMatrix4(o.inv),rad=Math.hypot(p.x,p.y);
     if(Math.abs(p.z)<200+R&&rad<70+R&&!(rad<46-R*.4&&p.z>110)){
@@ -325,7 +329,7 @@ function hudText(){
 let last=0;
 function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
   if(mode==='fly')step(dt);
-  for(const o of Object.values(stationObj))o.group.userData.ring.rotation.z+=dt*.12;
+  for(const S of STATION_LIST)S.o.group.userData.ring.rotation.z+=dt*.12;
   for(const r of rocks[sys])r.rotation.y+=r.userData.spin*dt;
   cam.position.copy(ship.pos);cam.quaternion.copy(ship.q);
   if(ship.shake>0){cam.position.x+=(Math.random()-.5)*ship.shake*3;cam.position.y+=(Math.random()-.5)*ship.shake*3;}

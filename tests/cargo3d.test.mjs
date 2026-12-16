@@ -64,6 +64,9 @@ test('refuel, repair and upgrades cost credits and cap at max',()=>{
   s=G.upgrade(G.upgrade(s,'shield'),'shield');assert.equal(G.shieldFactor(s),.45);
   assert.equal(G.upgrade(s,'shield'),s);
 });
+test('repair reaches 100 % from a fractional hull',()=>{
+  const s={...G.initialState(),hull:82.5,credits:1000};const r=G.repair(s);assert.equal(r.hull,100);assert.equal(r.credits,1000-18*G.REPAIR_PRICE);
+});
 test('a broke pilot with an empty tank gets emergency fuel',()=>{
   const s={...G.initialState(),fuel:0,credits:10};const r=G.refuel(s);
   assert.equal(r.fuel,1);assert.equal(r.credits,10);assert.equal(G.refuel(r),r);
