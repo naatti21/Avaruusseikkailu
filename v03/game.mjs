@@ -274,6 +274,13 @@ export function pirateLoss(s,hit=true){
   return {...next,cargo,stats:{...s.stats,pirates:s.stats.pirates+1}};
 }
 export function escaped(s){return {...s,xp:s.xp+5,stats:{...s.stats,escaped:s.stats.escaped+1}};}
+// Fight lifecycle (used by the flight loop): short fights, a calm period after each,
+// and a wanted pirate that got away returns to its site later.
+export const COMBAT = Object.freeze({giveUp:70, calm:150, jumpCalm:10, bountyReturn:120, retreatHull:35});
+export function enemyLeaves(age,hull){return hull<COMBAT.retreatHull?'loot':age>COMBAT.giveUp?'giveup':null;}
+export const calmAfterFight = cool => Math.max(cool,COMBAT.calm);
+export const calmAfterJump = cool => Math.max(cool,COMBAT.jumpCalm);
+export function bountyReturnAt(s,id,now){return s.contracts.some(c=>c.id===id&&c.type==='bounty'&&!c.done)?now+COMBAT.bountyReturn:null;}
 export const killReward = sys => 90+Math.round(systemOf(sys).danger*4000);
 export function kill(s,sys,bountyId){
   let next={...s,credits:s.credits+killReward(sys),xp:s.xp+25,stats:{...s.stats,kills:s.stats.kills+1}};
