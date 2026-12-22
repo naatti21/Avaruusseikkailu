@@ -70,8 +70,9 @@ const canGeo=new T.OctahedronGeometry(6,0),canM={good:new T.MeshStandardMaterial
 const cans=[];
 for(let i=0;i<14;i++){const m=new T.Mesh(canGeo,canM.good);m.visible=false;scene.add(m);cans.push({mesh:m,active:false,kind:'good',good:null,vel:new T.Vector3(),life:0,contract:null});}
 function spawnCan(kind,at,good=null,contract=null){
-  const c=cans.find(x=>!x.active);if(!c)return;c.active=true;c.kind=kind;c.good=good;c.contract=contract;c.life=150;c.mesh.material=canM[kind];c.mesh.visible=true;
+  const c=cans.find(x=>!x.active);if(!c)return false;c.active=true;c.kind=kind;c.good=good;c.contract=contract;c.life=150;c.mesh.material=canM[kind];c.mesh.visible=true;
   c.mesh.position.copy(at).add(v1.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(60));c.vel.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(14);
+  return true;
 }
 const beamGeo=new T.BoxGeometry(1,1,1);beamGeo.translate(0,0,-.5);
 const mkBeam=color=>{const m=new T.Mesh(beamGeo,new T.MeshBasicMaterial({color,transparent:true,opacity:.9,blending:T.AdditiveBlending,depthWrite:false}));m.visible=false;m.frustumCulled=false;scene.add(m);return m;};
@@ -333,13 +334,14 @@ function updateSites(){
   beacon.visible=false;
   for(const c of state.contracts){if(!c.site||c.done||c.site.sys!==sys)continue;const p=sitePoint(c),d=ship.pos.distanceTo(p);
     if(c.type==='scan'){beacon.visible=true;beacon.position.copy(p);}
-    if(d<5000&&!siteDone.has(c.id)){siteDone.add(c.id);
-      if(c.type==='rescue'){spawnCan('pod',p,null,c.id);note('Hätämajakka löytyi. Lennä kapselin luo.',3);}
-      else if(c.type==='bounty'){spawnEnemy('bounty',v1.copy(p).add(v2.set(200,100,0)),c.id);note('Etsintäkuulutettu merirosvo havaittu! Tuhoa se.',4);}}}
+    // Mark the site as spawned only when spawning worked; a full pool retries next frame.
+    if(d<5000&&!siteDone.has(c.id)){
+      if(c.type==='rescue'){if(spawnCan('pod',p,null,c.id)){siteDone.add(c.id);note('Hätämajakka löytyi. Lennä kapselin luo.',3);}}
+      else if(c.type==='bounty'){if(spawnEnemy('bounty',v1.copy(p).add(v2.set(200,100,0)),c.id)){siteDone.add(c.id);note('Etsintäkuulutettu merirosvo havaittu! Tuhoa se.',4);}}}}
 }
 function updateSignal(dt){
   if(!signal)return;signal.life-=dt;
-  if(signal.life<=0&&!signal.resolved){signal=null;derelict.visible=false;if(target?.kind==='signal')pickTarget();else targets=buildTargets();return;}
+  if(signal.life<=0){signal=null;derelict.visible=false;if(target?.kind==='signal')pickTarget();else targets=buildTargets();return;}
   if(!signal.resolved&&ship.cruise==='off'&&ship.pos.distanceTo(signal.pos)<3000){
     const type=G.signalType(signal.seed,sys);signal.resolved=type;
     if(type==='salvage'){for(let i=0;i<3;i++)spawnCan('good',signal.pos,G.salvageGood(signal.seed+i*17,sys));note('Signaali: kelluvaa rahtia! Kerää laatikot.',4);signal=null;}

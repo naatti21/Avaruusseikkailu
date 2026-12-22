@@ -131,6 +131,7 @@ test('restore: round trip, bad data cleaned, foreign schema resets, hold overflo
   assert.equal(r.credits,1234);assert.equal(r.ship,'haukka');assert.deepEqual(r.found,['probe']);assert.equal(r.data.length,1);assert.equal(r.contracts.length,1);
   assert.deepEqual(G.restore('{"schema":99}'),G.initialState());assert.deepEqual(G.restore('not json'),G.initialState());
   const over=G.restore({...G.initialState(),cargo:{ore:30},pods:3});assert.equal(G.free(over),0);assert.equal(over.pods,0);
+  const many=G.restore({...G.initialState(),data:Array.from({length:60},(_,i)=>({id:'d'+i,value:100}))});assert.equal(many.data.length,60);
   const pods=G.restore({...G.initialState(),ship:'muuli',pods:14});assert.equal(pods.pods,14);
   const mid=G.restore({...G.initialState(),at:null,last:'vela'});assert.equal(mid.at,'vela');assert.equal(mid.system,'vela');
 });

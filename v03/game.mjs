@@ -349,7 +349,7 @@ export function restore(raw){
     const ship=SHIPS[s.ship]?s.ship:'kiuru';
     const cargo={};for(const [g,n] of Object.entries(s.cargo||{}))if(good(g)&&Number.isInteger(n)&&n>0)cargo[g]=n;
     const contracts=(Array.isArray(s.contracts)?s.contracts:[]).map(cleanContract).filter(Boolean).slice(0,MAX_CONTRACTS);
-    const data=(Array.isArray(s.data)?s.data:[]).filter(x=>x&&Number.isFinite(x.value)&&x.value>0&&x.value<5000).slice(0,50).map(x=>({id:String(x.id).slice(0,40),value:Math.round(x.value)}));
+    const data=(Array.isArray(s.data)?s.data:[]).filter(x=>x&&Number.isFinite(x.value)&&x.value>0&&x.value<5000).map(x=>({id:String(x.id).slice(0,40),value:Math.round(x.value)}));
     const found=(Array.isArray(s.found)?s.found:[]).filter(id=>poi(id));
     let next={...d,credits:Number.isFinite(s.credits)&&s.credits>=0?Math.floor(s.credits):d.credits,at,last:at,system:station(at).system,
       day:Number.isInteger(s.day)&&s.day>=0?s.day:0,hull:Number.isFinite(s.hull)?clamp(s.hull,1,100):100,ship,
