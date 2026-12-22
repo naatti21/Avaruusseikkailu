@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Avaruusseikkailu 0.3</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="intro">
+<canvas id="gl"></canvas><canvas id="hud"></canvas>
+<div id="top">
+  <div id="left"><div id="goal"></div><button id="target" type="button">KOHDE ▸</button></div>
+  <div id="right"><div id="stats"></div><div class="tb"><button id="camb" type="button" aria-label="Vaihda kamera">Kamera</button><button id="inv" type="button" aria-label="Nokan ohjaussuunta">Veto ↑</button></div></div>
+</div>
+<div id="fps" hidden></div>
+<div class="ctl" id="stick"><div id="knob"></div></div>
+<div class="ctl" id="mid">
+  <div class="row"><button class="b" id="rl" type="button" aria-label="Kallista vasemmalle">⟲</button><button class="b" id="rr" type="button" aria-label="Kallista oikealle">⟳</button></div>
+  <button class="b" id="cruise" type="button">MATKALENTO</button>
+  <button class="b" id="jump" type="button" hidden>HYPPY</button>
+</div>
+<button class="ctl" id="fire" type="button" aria-label="Ammu laserilla">LASER</button>
+<div class="ctl" id="thr" aria-label="Kaasu"><div id="thrFill"></div><div id="thrZero"></div></div>
+
+<section id="dock" hidden>
+  <header><div><div class="kicker" id="stType"></div><h1 id="stName"></h1></div><div id="stRes"></div></header>
+  <div id="report" role="status"></div>
+  <nav id="tabs"><button data-tab="jobs" type="button">Tehtävät</button><button data-tab="market" type="button">Kauppa</button><button data-tab="yard" type="button">Telakka</button><button data-tab="info" type="button">Asema</button></nav>
+  <div id="pane"></div>
+  <footer><button id="launch" type="button">Lähde lentoon</button></footer>
+</section>
+
+<div id="msg"><div class="kicker">Avaruusseikkailu 0.3</div><h1>Neljän tähden rajaseutu</h1>
+  <p>Olet vapaa lentäjä. Kuljeta rahtia, pelasta haaksirikkoisia, metsästä etsintäkuulutettuja merirosvoja, louhi kristalleja Nyxin asteroidivyöhykkeeltä, tutki tuntemattomia kohteita tai kokeile salakuljetusta, jos uskallat. Ansaitse arvoja ja osta parempi alus.</p>
+  <p>Vasen peukalo ohjaa ja oikea liukusäädin on kaasu. LASER ampuu, matkalento vie pitkiä matkoja ja HYPPY vie toiseen tähtijärjestelmään. Telakkaan lennetään aseman keskiakselin vihreästä aukosta alle 40 m/s.</p>
+  <p class="small">Tietokoneella: W/S nokka, A/D kääntö, Q/E kallistus, R/F kaasu, välilyönti ampuu, C matkalento, J hyppy, T kohde, V kamera.</p>
+  <button id="go" type="button">Asemalle</button><div id="load">Ladataan…</div></div>
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

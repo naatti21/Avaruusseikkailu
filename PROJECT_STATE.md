@@ -1,6 +1,6 @@
 # PROJECT_STATE: Avaruusseikkailu
 
-Updated: 2026-12-17 · Rules: `AGENTS.md` · Original spec: `APP-SPEC.md`
+Updated: 2026-12-22 · Rules: `AGENTS.md` · Original spec: `APP-SPEC.md`
 
 ## What it is
 
@@ -15,6 +15,8 @@ Teemu's space game for the phone browser. Goal (2026-12-15): an open space sim i
   - Tests `tests/cargo3d.test.mjs`. Single-file test page: `node scripts/bundle-cargo3d.mjs out.html` (swaps vendor for cdnjs). `window.__rahti` is a debug hook for Playwright (use `--use-gl=swiftshader`).
   - Codex clean and CI green on 61e4796 (2026-12-16).
 
+- `v03/` (Claude PR, branch `claude/avaruus-v03`, 2026-12-22) = Avaruusseikkailu 0.3, Teemu's "laaja parannuskierros, pelillistä monimuotoisuutta" round, built on cargo3d but self-contained: 4 systems (Kestrel, Vela, Nyx, Aurora), 6 mission types, laser combat, mining, points of interest, cruise signals, customs scans and smuggling, 4 ships, ranks, daily news. Files `game.mjs` (rules, save key `avaruus-v03`), `world.mjs` (generated scenery), `app.mjs`; tests `tests/v03.test.mjs`; test page via `node scripts/bundle-v03.mjs`; debug hook `window.__space`. See `v03/README.md`. Codi reviews and merges/publishes; Claude does not.
+
 ## Open work and decisions
 
 - No merge of #24 before Teemu's phone test.
@@ -28,4 +30,4 @@ Teemu's space game for the phone browser. Goal (2026-12-15): an open space sim i
 
 ## Next
 
-Teemu's phone test of the Rahtikierros prototype, then decide merge and the next pillar (exploration, ship ownership).
+Codi's review of the v03 PR and Teemu's phone test (feel of combat and mining, FPS on his phone). If v03 is accepted, #24 (cargo3d) is superseded and can be closed by Teemu/Codi. Possible next steps: sound, more systems, ship interiors on the station screen, a shared leaderboard.
