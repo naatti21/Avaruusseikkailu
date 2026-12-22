@@ -63,9 +63,9 @@ function spawnEnemy(kind,at,contract=null){
   v1.subVectors(ship.pos,at).normalize();m4.lookAt(at,v2.copy(at).add(v1),Y);e.q.setFromRotationMatrix(m4);
   return e;
 }
-function despawn(e){if(e.kind!=='police')ship.cool=Math.max(ship.cool,150);
+function despawn(e){if(e.kind!=='police')ship.cool=G.calmAfterFight(ship.cool);
   // A wanted pirate that got away comes back to its site after two minutes.
-  if(e.kind==='bounty'&&e.contract&&state.contracts.some(c=>c.id===e.contract&&!c.done)){siteDone.delete(e.contract);siteRetry.set(e.contract,ship.t+120);}
+  const back=e.kind==='bounty'&&e.contract?G.bountyReturnAt(state,e.contract,ship.t):null;if(back!=null){siteDone.delete(e.contract);siteRetry.set(e.contract,back);}
   e.active=false;e.mesh.visible=false;e.firing=false;enemyBeams[enemies.indexOf(e)].visible=false;}
 const hostileNear=r=>enemies.some(e=>e.active&&e.kind!=='police'&&!e.flee&&e.pos.distanceTo(ship.pos)<r);
 
@@ -183,10 +183,10 @@ function setJump(){
   ship.jump='charge';ship.jcharge=0;
 }
 function doJump(){
-  const to=target.to;state=G.jump(state,to);setSystem(to);
+  const to=target.to,cool0=ship.cool;state=G.jump(state,to);setSystem(to);
   const w=WORLD[to],main=Object.values(w.stations)[0];
   ship.pos.copy(main.pos).add(w.arrive);v1.copy(main.pos).sub(ship.pos).normalize();ship.q.setFromUnitVectors(NEG_Z,v1);
-  ship.vel.copy(v1).multiplyScalar(200);ship.cruise='off';ship.jump='off';ship.cool=10;ship.sigCool=20;pickTarget();boom(v2.copy(ship.pos).addScaledVector(v1,400),120);
+  ship.vel.copy(v1).multiplyScalar(200);ship.cruise='off';ship.jump='off';ship.cool=G.calmAfterJump(cool0);ship.sigCool=20;pickTarget();boom(v2.copy(ship.pos).addScaledVector(v1,400),120);
   note('Saavuit '+G.systemOf(to).name+'-järjestelmään. '+G.systemOf(to).desc,5);
 }
 function startInterdiction(){
@@ -315,8 +315,10 @@ function updateEnemies(dt){
       e.firing=d<1300&&e.fireT<1.5&&v3.angleTo(v2)<.14;
       if(e.firing){const hit=Math.max(.35,1-ship.turn*.45)*(ship.vel.length()>200?.8:1);hurt((e.kind==='bounty'?8:6)*hit*dt);}
       // No endless dogfights: after 70 s the pirate gives up and leaves.
-      e.age+=dt;if(e.age>70){e.flee=10;note('Merirosvo luovutti ja pakeni.',3);}
-      if(!e.looted&&state.hull<35){e.looted=true;const before=G.used(state);state=G.pirateLoss(state,false);cargoVal=G.cargoValue(state);e.flee=10;
+      e.age+=dt;
+      const leave=G.enemyLeaves(e.age,state.hull);
+      if(leave==='giveup'){e.flee=10;note('Merirosvo luovutti ja pakeni.',3);}
+      else if(leave==='loot'&&!e.looted){e.looted=true;const before=G.used(state);state=G.pirateLoss(state,false);cargoVal=G.cargoValue(state);e.flee=10;
         note(before>G.used(state)?'Merirosvo ryösti osan lastista ja häipyi.':'Merirosvo ei löytänyt saalista ja häipyi.',4);}}
     if(e.firing){v2.copy(ship.pos).add(v4.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(e.kind==='police'?0:18));aimBeam(beam,e.pos,v2,e.kind==='police'?2:1.2);beam.material.opacity=e.kind==='police'?.25:.9;}else beam.visible=false;
   }

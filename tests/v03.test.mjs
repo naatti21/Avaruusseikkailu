@@ -151,3 +151,13 @@ test('pirate chance accepts a cached risk value',()=>{
   const s=docked();assert.equal(G.pirateChance(s,'nyx',1),G.pirateChance(s,'nyx',1,G.cargoValue(s),G.danger(s,'nyx')));
   assert.equal(G.pirateChance(s,'nyx',1,100,.5),.5);
 });
+test('fight lifecycle: give up after 70 s, retreat under 35 % hull, calm periods survive jumps',()=>{
+  assert.equal(G.enemyLeaves(10,80),null);assert.equal(G.enemyLeaves(71,80),'giveup');assert.equal(G.enemyLeaves(5,30),'loot');
+  assert.equal(G.calmAfterFight(0),150);assert.equal(G.calmAfterFight(200),200);
+  assert.equal(G.calmAfterJump(140),140,'a jump keeps the remaining calm');assert.equal(G.calmAfterJump(0),10);
+});
+test('a wanted pirate that escaped returns only while its bounty is unfinished',()=>{
+  const c={id:'b',type:'bounty',from:'nyx',to:'nyx',good:null,qty:0,reward:500,limit:null,elapsed:0,site:{sys:'nyx',seed:1},done:false};
+  const s=docked({contracts:[c]});assert.equal(G.bountyReturnAt(s,'b',30),150);
+  assert.equal(G.bountyReturnAt(G.completeSite(s,'b'),'b',30),null);assert.equal(G.bountyReturnAt(s,'nope',30),null);
+});
