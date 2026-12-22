@@ -131,6 +131,7 @@ test('restore: round trip, bad data cleaned, foreign schema resets, hold overflo
   assert.equal(r.credits,1234);assert.equal(r.ship,'haukka');assert.deepEqual(r.found,['probe']);assert.equal(r.data.length,1);assert.equal(r.contracts.length,1);
   assert.deepEqual(G.restore('{"schema":99}'),G.initialState());assert.deepEqual(G.restore('not json'),G.initialState());
   const over=G.restore({...G.initialState(),cargo:{ore:30},pods:3});assert.equal(G.free(over),0);assert.equal(over.pods,0);
+  const pods=G.restore({...G.initialState(),ship:'muuli',pods:14});assert.equal(pods.pods,14);
   const mid=G.restore({...G.initialState(),at:null,last:'vela'});assert.equal(mid.at,'vela');assert.equal(mid.system,'vela');
 });
 test('v03 page is self-contained: local three.js, no CDN, own storage key',()=>{
@@ -144,4 +145,8 @@ test('game loop code avoids per-frame Object.entries/values and new vectors',()=
   const body=src.slice(src.indexOf('// ---------- Main step'),src.indexOf('// ---------- Station screens'));
   assert.ok(!/Object\.(entries|values)\(/.test(body),'no Object.entries/values in step');
   assert.ok(!/new T\.Vector3\(/.test(body.replace(/signal=\{pos:new T\.Vector3\(\)/,'')),'no new vectors in step');
+});
+test('pirate chance accepts a cached risk value',()=>{
+  const s=docked();assert.equal(G.pirateChance(s,'nyx',1),G.pirateChance(s,'nyx',1,G.cargoValue(s),G.danger(s,'nyx')));
+  assert.equal(G.pirateChance(s,'nyx',1,100,.5),.5);
 });

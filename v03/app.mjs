@@ -31,7 +31,7 @@ const NEG_Z=new T.Vector3(0,0,-1),Y=new T.Vector3(0,1,0);
 const MAXV=250,REV=60,LASER_RANGE=1600;
 const ship={pos:new T.Vector3(),vel:new T.Vector3(),q:new T.Quaternion(),rate:new T.Vector3(),throttle:0,cruise:'off',charge:0,cv:0,t:0,shake:0,
   jump:'off',jcharge:0,inter:null,cool:20,note:'',noteT:0,heat:0,hot:false,firing:false,hitT:0,scan:0,sigCool:30,turn:0};
-let cargoVal=0,sys=state.system||'kestrel',target=null,targetIdx=0,targets=[],mode='intro',invert=false,chase=false,orbitA=0;
+let cargoVal=0,risk=0,sys=state.system||'kestrel',target=null,targetIdx=0,targets=[],mode='intro',invert=false,chase=false,orbitA=0;
 const input={sx:0,sy:0,roll:0,fire:false,keys:{}};
 const forward=out=>out.copy(NEG_Z).applyQuaternion(ship.q);
 function note(t,sec=3.5){ship.note=t;ship.noteT=sec;}
@@ -152,7 +152,7 @@ function stationDist(){let d=1e12;const w=WORLD[sys];for(const id in w.stations)
 
 // ---------- System changes, launch, jump ----------
 function resetLocal(){for(const e of enemies)if(e.active)despawn(e);for(const c of cans){c.active=false;c.mesh.visible=false;}signal=null;derelict.visible=false;beacon.visible=false;siteDone.clear();police.rolled=false;police.e=null;}
-function setSystem(id){sys=id;world.setSystem(id);resetLocal();}
+function setSystem(id){sys=id;world.setSystem(id);resetLocal();risk=G.danger(state,id);}
 function launch(){
   const st=state.at;state=G.undock(state);setSystem(G.station(st).system);
   const o=stationObj[st];
@@ -192,13 +192,16 @@ function startInterdiction(){
 }
 
 // ---------- Police scans (lawful systems, contraband aboard) ----------
-const police={rolled:false,e:null,p:0};
+const police={rolled:false,e:null,p:0,st:null};
 function updatePolice(dt){
-  if(!target||target.kind!=='station')return;
-  const d=ship.pos.distanceTo(stationObj[target.id].pos);
-  if(d>14000){police.rolled=false;if(police.e){despawn(police.e);police.e=null;}return;}
-  if(!police.rolled&&d<8000&&ship.cruise==='off'){police.rolled=true;
-    if(Math.random()<G.scanRisk(state,sys)){v1.copy(stationObj[target.id].pos).lerp(ship.pos,.4).add(v2.set(300,200,0));police.e=spawnEnemy('police',v1);police.p=0;if(police.e)note('Tullipartio lähestyy skannaamaan. Telakoidu ennen kuin skannaus valmistuu!',4);}}
+  // A patrol is only called in while approaching the selected station; once it is
+  // scanning, it keeps scanning whatever the player selects.
+  if(!police.e&&target&&target.kind==='station'){
+    const d=ship.pos.distanceTo(stationObj[target.id].pos);
+    if(d>14000)police.rolled=false;
+    else if(!police.rolled&&d<8000&&ship.cruise==='off'){police.rolled=true;
+      if(Math.random()<G.scanRisk(state,sys)){police.st=target.id;v1.copy(stationObj[target.id].pos).lerp(ship.pos,.4).add(v2.set(300,200,0));police.e=spawnEnemy('police',v1);police.p=0;if(police.e)note('Tullipartio lähestyy skannaamaan. Telakoidu ennen kuin skannaus valmistuu!',4);}}}
+  if(police.e&&ship.pos.distanceTo(stationObj[police.st].pos)>14000){despawn(police.e);police.e=null;police.rolled=false;return;}
   const e=police.e;if(!e||!e.active)return;
   if(e.pos.distanceTo(ship.pos)<2500){police.p+=dt/11;e.firing=true;
     if(police.p>=1){const fine=Math.min(state.credits,G.contraband(state)*G.good('contra').base*2);state=G.confiscate(state);cargoVal=G.cargoValue(state);save();note('Tulli takavarikoi salakuljetuslastin. Sakko '+fine+' cr.',5);e.flee=8;police.e=null;pickTarget(true);}}
@@ -227,7 +230,7 @@ function step(dt){
       else if(I.pir>=1){ship.inter=null;ship.cool=40;ship.cruise='off';ship.vel.copy(fw).multiplyScalar(150);ship.shake=1;
         spawnEnemy('pirate',v1.copy(ship.pos).addScaledVector(fw,900).add(v2.set(Math.random()-.5,Math.random()-.5,0).multiplyScalar(300)));
         note('Merirosvo pudotti sinut matkalennosta! Ammu se tai lennä yli 3 km päähän.',5);}
-    }else if(ship.cool<=0&&Math.random()<G.pirateChance(state,sys,dt,cargoVal))startInterdiction();
+    }else if(ship.cool<=0&&Math.random()<G.pirateChance(state,sys,dt,cargoVal,risk))startInterdiction();
     // Unknown signals appear now and then during cruise.
     if(!signal&&ship.sigCool<=0&&Math.random()<dt*.012){const seed=(Math.random()*1e9)>>>0;
       signal={pos:new T.Vector3().copy(ship.pos).addScaledVector(fw,14000).add(v1.set(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(8000)),life:150,seed,resolved:null};
@@ -314,7 +317,7 @@ function updateEnemies(dt){
 
 // ---------- Canisters ----------
 function updateCans(dt){
-  for(const c of cans){if(!c.active)continue;c.life-=dt;c.mesh.position.addScaledVector(c.vel,dt);c.mesh.rotation.x+=dt;c.mesh.rotation.y+=dt*.7;
+  for(const c of cans){if(!c.active)continue;if(!c.contract)c.life-=dt;// mission pods never expirec.mesh.position.addScaledVector(c.vel,dt);c.mesh.rotation.x+=dt;c.mesh.rotation.y+=dt*.7;
     if(c.life<=0){c.active=false;c.mesh.visible=false;continue;}
     if(c.mesh.position.distanceTo(ship.pos)<55){
       if(c.kind==='pod'){

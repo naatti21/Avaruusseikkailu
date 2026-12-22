@@ -264,7 +264,8 @@ export function damage(s,amount){return {...s,hull:Math.max(0,s.hull-amount*shie
 
 // ---------- Space events ----------
 export const cargoValue = s => Object.entries(s.cargo).reduce((a,[g,n])=>a+n*good(g).base,0)+s.contracts.reduce((a,c)=>a+(c.good?c.qty*good(c.good).base:0),0);
-export function pirateChance(s,system,dt,value=cargoValue(s)){return danger(s,system)*(value>0?1:.2)*dt;}
+// value and risk can be passed in so the flight loop does not rebuild them every frame.
+export function pirateChance(s,system,dt,value=cargoValue(s),risk=danger(s,system)){return risk*(value>0?1:.2)*dt;}
 // Pirates take a third (rounded up) of each owned good; contract cargo is spared.
 export function pirateLoss(s,hit=true){
   const cargo={};let lost=0;
@@ -353,7 +354,7 @@ export function restore(raw){
     let next={...d,credits:Number.isFinite(s.credits)&&s.credits>=0?Math.floor(s.credits):d.credits,at,last:at,system:station(at).system,
       day:Number.isInteger(s.day)&&s.day>=0?s.day:0,hull:Number.isFinite(s.hull)?clamp(s.hull,1,100):100,ship,
       fuel:Number.isInteger(s.fuel)?clamp(s.fuel,0,SHIPS[ship].tank):SHIPS[ship].tank,cargo,contracts,up,data,found:[...new Set(found)],
-      pods:Number.isInteger(s.pods)&&s.pods>0?Math.min(s.pods,10):0,xp:Number.isFinite(s.xp)&&s.xp>0?Math.floor(s.xp):0,
+      pods:Number.isInteger(s.pods)&&s.pods>0&&s.pods<=100?s.pods:0,xp:Number.isFinite(s.xp)&&s.xp>0?Math.floor(s.xp):0,
       sat:typeof s.sat==='object'&&s.sat?s.sat:{},stats:{...d.stats,...(s.stats||{})}};
     // Too much cargo for the hold (tampered save): drop pods, owned cargo, then contracts.
     while(free(next)<0){
