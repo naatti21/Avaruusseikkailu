@@ -77,3 +77,11 @@ test('hash rounds like float32 and wraps cells at 1024 (CPU twin of the GPU hash
   assert.equal(T.hash(5, 7), T.hash(5 + 1024, 7 - 2048), 'cells wrap at 1024');
   assert.ok(T.GLSL.includes('p=mod(p,1024.)'));
 });
+test('flight area: the same limit in flight and when loading, no teleport inside it', () => {
+  assert.deepEqual(G.inWorld(1000, -2000), [1000, -2000]);
+  const [x, z] = G.inWorld(250000, -250000); assert.ok(Math.abs(Math.hypot(x, z) - G.WORLD) < 1e-6);
+  const r = G.restore(JSON.stringify({schema: 1, pos: {x: 150000, z: -90000, y: 100}}));
+  assert.equal(r.pos.x, 150000); assert.equal(r.pos.z, -90000);
+  const far = G.restore(JSON.stringify({schema: 1, pos: {x: 250000, z: -250000, y: 100}}));
+  assert.ok(Math.abs(Math.hypot(far.pos.x, far.pos.z) - G.WORLD) < 1e-6);
+});

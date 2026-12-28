@@ -544,6 +544,7 @@ function fly(dt) {
     $('warn').hidden = !danger;
     S.x += fwd.x * S.speed * dt; S.y += fwd.y * S.speed * dt; S.z += fwd.z * S.speed * dt;
     if (S.y > 150000) { S.y = 150000; S.pitch = Math.min(S.pitch, 0); }
+    if (Math.hypot(S.x, S.z) > G.WORLD) { [S.x, S.z] = G.inWorld(S.x, S.z); S.yaw = Math.atan2(S.x, S.z); note('Retkialueen reuna. Käännytään takaisin mantereelle.', 3); }
     const g2 = T.ground(S.x, S.z);
     if (S.y < g2 + 3) { S.y = g2 + 3; if (S.speed > 90) { S.pitch = Math.max(S.pitch, .2); bump(); } }
     agl = S.y - g2;

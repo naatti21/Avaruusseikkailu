@@ -4,6 +4,7 @@ import {BIOME, TOWER} from './terrain.mjs';
 
 export const SCHEMA = 1;
 export const STORE = 'avaruus-v04';
+export const WORLD = 180000;       // flight area radius (m) around the continent
 export const SCAN_TIME = 3;          // seconds inside a landmark's radius to record it
 export const START = {x: 0, y: 90000, z: 62000, yaw: 0, pitch: -0.5};
 
@@ -81,6 +82,9 @@ export function maxSpeed(alt, boost) {
   return (420 + 4080 * k) * (boost ? 2.2 : 1);
 }
 
+// Keeps a point inside the flight area (the same rule is used in flight and when loading).
+export function inWorld(x, z) { const d = Math.hypot(x, z); return d > WORLD ? [x * WORLD / d, z * WORLD / d] : [x, z]; }
+
 // Feat trackers that need memory between frames.
 export function lowFlight(timer, agl, speed, dt) { return agl < 40 && speed > 250 ? timer + dt : 0; }
 
@@ -98,7 +102,8 @@ export function restore(raw) {
     const found = Array.isArray(d.found) ? [...new Set(d.found.filter(i => ids.has(i)))] : [];
     const feats = Array.isArray(d.feats) ? [...new Set(d.feats.filter(i => fids.has(i)))] : [];
     const p = d.pos || {}, num = (v, lo, hi, def) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
-    const pos = {x: num(p.x, -2e5, 2e5, START.x), y: num(p.y, 0, 150000, START.y), z: num(p.z, -2e5, 2e5, START.z), yaw: num(p.yaw, -1e3, 1e3, 0), pitch: num(p.pitch, -1.5, 1.5, 0)};
+    const [cx, cz] = inWorld(num(p.x, -1e9, 1e9, START.x), num(p.z, -1e9, 1e9, START.z));
+    const pos = {x: cx, y: num(p.y, 0, 150000, START.y), z: cz, yaw: num(p.yaw, -1e3, 1e3, 0), pitch: num(p.pitch, -1.5, 1.5, 0)};
     return {...initialState(), found, feats, pos, target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
   } catch { return initialState(); }
 }
