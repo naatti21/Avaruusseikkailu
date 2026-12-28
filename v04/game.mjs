@@ -85,6 +85,12 @@ export function maxSpeed(alt, boost) {
 // Keeps a point inside the flight area (the same rule is used in flight and when loading).
 export function inWorld(x, z) { const d = Math.hypot(x, z); return d > WORLD ? [x * WORLD / d, z * WORLD / d] : [x, z]; }
 
+// Re-entry heating: only while diving into the atmosphere faster than its local speed limit.
+export function heating(alt, speed, pitch, boost) {
+  if (alt > 70000 || alt < 9000 || pitch > -.08) return 0;
+  return Math.min(1, Math.max(0, (speed - maxSpeed(alt, boost) * 1.05) / 700));
+}
+
 // Feat trackers that need memory between frames.
 export function lowFlight(timer, agl, speed, dt) { return agl < 40 && speed > 250 ? timer + dt : 0; }
 

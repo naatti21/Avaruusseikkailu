@@ -85,3 +85,10 @@ test('flight area: the same limit in flight and when loading, no teleport inside
   const far = G.restore(JSON.stringify({schema: 1, pos: {x: 250000, z: -250000, y: 100}}));
   assert.ok(Math.abs(Math.hypot(far.pos.x, far.pos.z) - G.WORLD) < 1e-6);
 });
+test('re-entry heat only when diving fast, never when climbing', () => {
+  assert.ok(G.heating(30000, 4000, -.6, false) > .9);
+  assert.equal(G.heating(30000, 4000, .4, false), 0, 'climbing');
+  assert.equal(G.heating(30000, 4000, .4, true), 0, 'climbing with boost');
+  assert.equal(G.heating(30000, G.maxSpeed(30000, true), -.5, true), 0, 'boost within its own limit');
+  assert.equal(G.heating(5000, 4000, -.6, false), 0, 'low air');
+});

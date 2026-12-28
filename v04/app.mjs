@@ -388,7 +388,9 @@ const S = {x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, p
   landed: false, scan: 0, scanId: null, low: 0, lastAlt: state.pos.y, archSide: 0, shake: 0, heat: 0, t: 0, bump: 0};
 const camP = new THREE.Vector3(S.x, S.y + 6, S.z + 20);
 const camOff = new THREE.Vector3(0, 6, 20);
-let invert = false, mode = 'intro', sound = false;
+// invert = classic flight-stick pitch: pull (drag down) lifts the nose. Teemu's preference, so it is the default.
+let invert = true, mode = 'intro', sound = false;
+try { if (localStorage.getItem('avaruus-v04-invert') === '0') invert = false; } catch {}
 
 // ---------- Input ----------
 const input = {sx: 0, sy: 0, keys: new Set()};
@@ -413,8 +415,10 @@ const input = {sx: 0, sy: 0, keys: new Set()};
   addEventListener('keyup', e => input.keys.delete(e.code));
   addEventListener('blur', () => { input.keys.clear(); bu(); });
 }
+// Dead zone and a gentle curve so small thumb movements give fine control.
+const shape = v => { const a = Math.max(0, Math.abs(v) - .08) / .92; return Math.sign(v) * (a * .45 + a * a * .55); };
 function keyAxes(dt) {
-  const k = input.keys; let sx = input.sx, sy = input.sy;
+  const k = input.keys; let sx = shape(input.sx), sy = shape(input.sy);
   if (k.has('KeyA') || k.has('ArrowLeft')) sx = -1; if (k.has('KeyD') || k.has('ArrowRight')) sx = 1;
   if (k.has('KeyW') || k.has('ArrowUp')) sy = -1; if (k.has('KeyS') || k.has('ArrowDown')) sy = 1;
   if (k.has('KeyR')) S.thr = Math.min(1, S.thr + dt * .6); if (k.has('KeyF')) S.thr = Math.max(0, S.thr - dt * .6);
@@ -455,7 +459,9 @@ function showCard(title, text) { $('cardT').textContent = title; $('cardP').text
 $('cardX').addEventListener('click', () => { $('card').hidden = true; cardOpen = false; if (G.complete(state) && !state.finaleShown) { state = {...state, finaleShown: true}; showCard('Signaali', G.FINALE); } });
 function toggleLog() { if (mode !== 'fly') return; const l = $('log'); l.hidden = !l.hidden; if (!l.hidden) renderLog(); }
 $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('click', toggleLog); $('tgt').addEventListener('click', toggleLog);
-$('inv').addEventListener('click', () => { invert = !invert; $('inv').textContent = invert ? 'Ohjaus: työntö ylös' : 'Ohjaus: veto ylös'; });
+const invLabel = () => { $('inv').textContent = invert ? 'Nokka ylös: veto alas (käänteinen)' : 'Nokka ylös: työntö ylös'; };
+$('inv').addEventListener('click', () => { invert = !invert; invLabel(); try { localStorage.setItem('avaruus-v04-invert', invert ? '1' : '0'); } catch {} });
+invLabel();
 $('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, landed: false}); persist(); renderLog(); });
 let resetArmed = -1e9;
 function confirmReset() { if (performance.now() - resetArmed < 4000) return true; resetArmed = performance.now(); $('reset').textContent = 'Paina uudelleen: kaikki löydöt nollataan'; setTimeout(() => $('reset').textContent = 'Aloita alusta', 4000); return false; }
@@ -529,11 +535,11 @@ function fly(dt) {
     const vmax = G.maxSpeed(Math.max(S.y, 0), boost), target = S.thr * vmax;
     if (S.speed < target) S.speed = Math.min(target, S.speed + (60 + vmax * .45) * dt);
     else S.speed = Math.max(target, S.speed - (S.speed > vmax ? Math.max(90, S.speed * .05) : Math.max(220, S.speed * .3)) * dt);
-    S.heat += ((S.y < 70000 && S.y > 9000 ? Math.min(1, Math.max(0, (S.speed - G.maxSpeed(S.y, false) * 1.05) / 700)) : 0) - S.heat) * Math.min(1, dt * 3);
+    S.heat += (G.heating(S.y, S.speed, S.pitch, boost) - S.heat) * Math.min(1, dt * 3);
     const auth = S.y > 30000 ? .75 : 1;
     const py = invert ? -sy : sy;
-    S.yaw -= sx * 1.05 * auth * dt * (1 - .3 * Math.abs(S.pitch));
-    S.pitch = Math.max(-1.45, Math.min(1.45, S.pitch - py * 1.0 * auth * dt));
+    S.yaw -= sx * 1.15 * auth * dt * (1 - .3 * Math.abs(S.pitch));
+    S.pitch = Math.max(-1.45, Math.min(1.45, S.pitch - py * 1.1 * auth * dt));
     S.bank += (-sx * .75 - S.bank) * Math.min(1, dt * 4);
     // Terrain-ahead assist: nudge the nose up rather than letting a phone player crash.
     const look = Math.min(S.speed * 1.4, 2500) + 30;
