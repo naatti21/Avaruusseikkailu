@@ -1,0 +1,145 @@
+// Planet Ilmatar: one height function written twice, in JS (collision, placing landmarks)
+// and in GLSL (drawing). Keep the two in step: tests/v04.test.mjs checks the JS side,
+// and the GLSL uses the same constants, hash and octave order.
+export const R = 300000;            // planet radius in metres
+export const CLOUD = 5200;          // cloud layer altitude
+export const BIOME = {
+  ice:     [-22000, -14000],
+  crystal: [ 20000, -22000],
+  canyon:  [ 26000,  14000],
+  volcano: [-24000,  29000],
+  geyser:  [  3000,  -3000],
+};
+export const TOWER = [58000, -10000];
+const SIG2 = 15000 * 15000;
+
+const fract = x => x - Math.floor(x);
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+
+export function hash(x, y) {
+  let a = fract(x * .1031), b = fract(y * .1031), c = fract(x * .1031);
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  a += d; b += d; c += d;
+  return fract((a + b) * c);
+}
+export function vn(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+  return mix(mix(a, b, ux), mix(c, d, ux), uy) * 2 - 1;
+}
+export function fbm(x, y, o) {
+  let s = 0, a = .5;
+  for (let i = 0; i < o; i++) { s += a * vn(x, y); const nx = 1.6 * x - 1.2 * y + 17.1, ny = 1.2 * x + 1.6 * y - 9.3; x = nx; y = ny; a *= .5; }
+  return s;
+}
+export function rdg(x, y, o) {
+  let s = 0, a = .5;
+  for (let i = 0; i < o; i++) { const n = 1 - Math.abs(vn(x, y)); s += a * n * n; const nx = 1.6 * x - 1.2 * y + 17.1, ny = 1.2 * x + 1.6 * y - 9.3; x = nx; y = ny; a *= .5; }
+  return s;
+}
+const g = (x, y, c) => { const dx = x - c[0], dy = y - c[1]; return Math.exp(-(dx * dx + dy * dy) / SIG2); };
+
+// Full terrain sample: height (can be below sea level 0) plus the masks the shader colours with.
+export function sample(x, y) {
+  const n1 = fbm(x / 5000, y / 5000, 6);
+  const cst = Math.hypot(x, y) + fbm(x / 9000 + 3.7, y / 9000 + 1.1, 4) * 9000;
+  const land = 1 - smooth(42000, 52000, cst);
+  const tx = x - TOWER[0], ty = y - TOWER[1];
+  const isl = smooth(.25, .6, fbm(x / 7000 + 40, y / 7000 + 40, 3)) + Math.exp(-(tx * tx + ty * ty) / (2600 * 2600)) * 1.2;
+  let wi = g(x, y, BIOME.ice), wc = g(x, y, BIOME.crystal), wk = g(x, y, BIOME.canyon), wv = g(x, y, BIOME.volcano), wg = g(x, y, BIOME.geyser) * .8, wp = .12;
+  const tot = wi + wc + wk + wv + wg + wp; wi /= tot; wc /= tot; wk /= tot; wv /= tot; wg /= tot; wp /= tot;
+  let h = wp * (120 + 160 * n1) + wg * (40 + 60 * n1), lake = 0, lava = 0;
+  if (wi > .0005) {
+    const r = rdg(x / 4000 + 5, y / 4000 + 2, 4), k = Math.max(r - .45, 0);
+    let hi = 100 + 120 * n1 + 5200 * k * k;
+    const lx = x - BIOME.ice[0], ly = y - BIOME.ice[1];
+    lake = 1 - smooth(2600, 4200, Math.hypot(lx, ly) + n1 * 900);
+    hi = mix(hi, 25, lake); h += wi * hi;
+  }
+  if (wc > .0005) { const r = rdg(x / 6000 + 1, y / 6000 + 8, 5); h += wc * (140 + 1300 * r * r * r + 60 * n1); }
+  if (wk > .0005) {
+    const m = smooth(-.08, .08, fbm(x / 3200 + 4, y / 3200 + 9, 4)); let hk = mix(60 + 30 * n1, 520 + 60 * n1, m);
+    const riv = 1 - smooth(.015, .07, Math.abs(fbm(x / 8000 + 7, y / 8000 + 3, 3)));
+    hk = mix(hk, 25, riv * .95); h += wk * hk;
+  }
+  if (wv > .0005) {
+    const vx = x - BIOME.volcano[0], vy = y - BIOME.volcano[1], r = Math.hypot(vx, vy), q = r / 900;
+    let hv = 90 + 140 * n1 + 1800 * Math.exp(-r / 4000) - 900 * Math.exp(-q * q * q * q);
+    const ln = Math.abs(fbm(x / 2600 + 13, y / 2600 + 7, 3));
+    const flow = (1 - smooth(.006, .02, ln)) * smooth(12000, 2500, r) * smooth(800, 1600, r);
+    hv -= flow * 30;
+    lava = Math.max(flow, smooth(700, 450, r)) * smooth(.2, .5, wv);
+    h += wv * hv;
+  }
+  const sea = -650 + 260 * n1 + isl * 1100;
+  h = mix(sea, h, land) + fbm(x / 350 + 9, y / 350 + 4, 3) * 10 * land;
+  return { h, lake, lava, land, wi, wc, wk, wv, wg };
+}
+export const height = (x, y) => sample(x, y).h;
+// Solid ground under the ship: water and the frozen lake count as a surface.
+export const ground = (x, y) => Math.max(height(x, y), 0);
+export function cloud(x, y, t) {
+  const d = fbm((x + t * 9) / 5000 + 2, y / 5000 + 6, 5), c = fbm(x / 40000 + 5, y / 40000 + 1, 2);
+  return smooth(.08, .34, d) * smooth(-.25, .25, c);
+}
+
+// GLSL twin of the functions above.
+const f = v => { const s = String(v); return s.includes('.') || s.includes('e') ? s : s + '.'; };
+export const GLSL = `
+const float PR=${f(R)};
+const vec2 B_ICE=vec2(${f(BIOME.ice[0])},${f(BIOME.ice[1])});
+const vec2 B_CRY=vec2(${f(BIOME.crystal[0])},${f(BIOME.crystal[1])});
+const vec2 B_CAN=vec2(${f(BIOME.canyon[0])},${f(BIOME.canyon[1])});
+const vec2 B_VOL=vec2(${f(BIOME.volcano[0])},${f(BIOME.volcano[1])});
+const vec2 B_GEY=vec2(${f(BIOME.geyser[0])},${f(BIOME.geyser[1])});
+const vec2 TOWERP=vec2(${f(TOWER[0])},${f(TOWER[1])});
+float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float vn(vec2 p){vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y)*2.-1.;}
+const mat2 OM=mat2(1.6,1.2,-1.2,1.6);
+float fbm(vec2 p,int o){float s=0.,a=.5;for(int i=0;i<8;i++){if(i>=o)break;s+=a*vn(p);p=OM*p+vec2(17.1,-9.3);a*=.5;}return s;}
+float rdg(vec2 p,int o){float s=0.,a=.5;for(int i=0;i<8;i++){if(i>=o)break;float n=1.-abs(vn(p));s+=a*n*n;p=OM*p+vec2(17.1,-9.3);a*=.5;}return s;}
+float gw(vec2 p,vec2 c){vec2 d=p-c;return exp(-dot(d,d)/${f(SIG2)});}
+// w = (ice, crystal, canyon, volcano), m = (lake, lava, land, geyser)
+float terrain(vec2 p,out vec4 w,out vec4 m){
+ float n1=fbm(p/5000.,6);
+ float cst=length(p)+fbm(p/9000.+vec2(3.7,1.1),4)*9000.;
+ float land=1.-smoothstep(42000.,52000.,cst);
+ vec2 tp=p-TOWERP;
+ float isl=smoothstep(.25,.6,fbm(p/7000.+vec2(40.,40.),3))+exp(-dot(tp,tp)/(2600.*2600.))*1.2;
+ float wi=gw(p,B_ICE),wc=gw(p,B_CRY),wk=gw(p,B_CAN),wv=gw(p,B_VOL),wg=gw(p,B_GEY)*.8,wp=.12;
+ float tot=wi+wc+wk+wv+wg+wp;wi/=tot;wc/=tot;wk/=tot;wv/=tot;wg/=tot;wp/=tot;
+ float h=wp*(120.+160.*n1)+wg*(40.+60.*n1),lake=0.,lava=0.;
+ if(wi>.0005){float r=rdg(p/4000.+vec2(5.,2.),4),k=max(r-.45,0.);float hi=100.+120.*n1+5200.*k*k;
+  lake=1.-smoothstep(2600.,4200.,length(p-B_ICE)+n1*900.);hi=mix(hi,25.,lake);h+=wi*hi;}
+ if(wc>.0005){float r=rdg(p/6000.+vec2(1.,8.),5);h+=wc*(140.+1300.*r*r*r+60.*n1);}
+ if(wk>.0005){float mm=smoothstep(-.08,.08,fbm(p/3200.+vec2(4.,9.),4));float hk=mix(60.+30.*n1,520.+60.*n1,mm);
+  float riv=1.-smoothstep(.015,.07,abs(fbm(p/8000.+vec2(7.,3.),3)));hk=mix(hk,25.,riv*.95);h+=wk*hk;}
+ if(wv>.0005){vec2 vd=p-B_VOL;float r=length(vd),q=r/900.;
+  float hv=90.+140.*n1+1800.*exp(-r/4000.)-900.*exp(-q*q*q*q);
+  float ln=abs(fbm(p/2600.+vec2(13.,7.),3));
+  float flow=(1.-smoothstep(.006,.02,ln))*smoothstep(12000.,2500.,r)*smoothstep(800.,1600.,r);
+  hv-=flow*30.;lava=max(flow,smoothstep(700.,450.,r))*smoothstep(.2,.5,wv);h+=wv*hv;}
+ float sea=-650.+260.*n1+isl*1100.;
+ h=mix(sea,h,land)+fbm(p/350.+vec2(9.,4.),3)*10.*land;
+ w=vec4(wi,wc,wk,wv);m=vec4(lake,lava,land,wg);
+ return h;}
+float terrainH(vec2 p){vec4 a,b;return terrain(p,a,b);}
+// Flat planet coordinates (relative to the camera) onto the sphere, camera at the top.
+vec3 curve(vec2 rel,float h){float d=length(rel);float th=d/PR;vec2 dir=d>0.?rel/d:vec2(0.);
+ float s=sin(th),c=cos(th),s2=sin(th*.5);float r=PR+h;
+ return vec3(dir.x*r*s,h*c-2.*PR*s2*s2,dir.y*r*s);}
+float cloudS(vec2 p,float t){return smoothstep(.08,.34,fbm((p+vec2(t*9.,0.))/5000.+vec2(2.,6.),3))*smoothstep(-.25,.25,fbm(p/40000.+vec2(5.,1.),2));}
+float cloudD(vec2 p,float t){return smoothstep(.08,.34,fbm((p+vec2(t*9.,0.))/5000.+vec2(2.,6.),5))*smoothstep(-.25,.25,fbm(p/40000.+vec2(5.,1.),2));}
+// Haze along a view ray through an exponential atmosphere (scale height 6 km).
+float haze(float hc,float hp,float L){float H=6000.;float a=exp(-max(hc,0.)/H),b=exp(-max(hp,0.)/H);
+ float dh=hp-hc;float I=abs(dh)<1.?L*a:L*H*(a-b)/dh;return 1.-exp(-I/60000.);}
+`;
+// Same mapping in JS, for objects placed on the planet.
+export function curve(rx, rz, h) {
+  const d = Math.hypot(rx, rz), th = d / R, dx = d > 0 ? rx / d : 0, dz = d > 0 ? rz / d : 0;
+  const s = Math.sin(th), c = Math.cos(th), s2 = Math.sin(th / 2), r = R + h;
+  return [dx * r * s, h * c - 2 * R * s2 * s2, dz * r * s, th, dx, dz];
+}

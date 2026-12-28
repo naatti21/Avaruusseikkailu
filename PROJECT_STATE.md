@@ -1,6 +1,6 @@
 # PROJECT_STATE: Avaruusseikkailu
 
-Updated: 2026-12-22 · Rules: `AGENTS.md` · Original spec: `APP-SPEC.md`
+Updated: 2026-12-28 · Rules: `AGENTS.md` · Original spec: `APP-SPEC.md`
 
 ## What it is
 
@@ -17,10 +17,14 @@ Teemu's space game for the phone browser. Goal (2026-12-15): an open space sim i
 
 - `v03/` (Claude PR, branch `claude/avaruus-v03`, 2026-12-22) = Avaruusseikkailu 0.3, Teemu's "laaja parannuskierros, pelillistä monimuotoisuutta" round, built on cargo3d but self-contained: 4 systems (Kestrel, Vela, Nyx, Aurora), 6 mission types, laser combat, mining, points of interest, cruise signals, customs scans and smuggling, 4 ships, ranks, daily news. Files `game.mjs` (rules, save key `avaruus-v03`), `world.mjs` (generated scenery), `app.mjs`; tests `tests/v03.test.mjs`; test page via `node scripts/bundle-v03.mjs`; debug hook `window.__space`. See `v03/README.md`. Codi reviews and merges/publishes; Claude does not.
 
+- `v04/` (Claude PR, branch `claude/avaruus-v04`, 2026-12-28) = 0.4 "Löytöretki": Teemu's new direction after 0.3: adventure and impressive places instead of combat, flying from orbit to the surface (inspired by Reddit browser demos he shared). Planet Ilmatar: continent with ice, crystal, canyon, volcano and geyser regions, ocean, islands; 8 landmarks with a story, 6 feats, no damage or death. See `v04/README.md`. Phone FPS is not measured yet (container has only a software GPU).
+
 ## Open work and decisions
 
 - No merge of #24 before Teemu's phone test.
 - Old PRs stay open on Teemu's word ("Ei suljeta vielä", 2026-12-15): #3–#19 (October Codex Godot/Blender chain), #22 (alpha 0.2 menu courier) and #23 (Codex SVG art on #22). Do not merge #22/#23.
+
+- Teemu 2026-12-22 after 0.3: "Ei tehdä elite kopiota"; long pirate fights were frustrating, the style did not satisfy. 2026-12-28: wants adventure and showy places, not fights; graphics should approach GOPs Rally (which runs 90 fps on his phone); target 60 fps. Blender on his PC is available for asset work later.
 
 ## Failed approaches
 
