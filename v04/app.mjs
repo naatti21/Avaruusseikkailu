@@ -44,15 +44,15 @@ void main(){vec3 d=normalize(vD);float a=atmA(uCamY);vec3 c=fogCol(d,uCamY);
  float su=max(dot(d,uSun),0.);c+=vec3(1.,.93,.8)*smoothstep(.9994,.9997,su)*6.;
  vec3 C=normalize(GG);float r=.15;float b=dot(d,C);float disc=b*b-1.+r*r;vec3 Nr=normalize(vec3(.28,1.,.32));
  float dn=dot(d,Nr);float tr=abs(dn)>1e-4?dot(C,Nr)/dn:-1.;vec3 P=d*tr-C;float rr=length(P)/r;
- float ring=tr>0.?smoothstep(1.35,1.42,rr)*(1.-smoothstep(2.15,2.3,rr))*(.55+.45*sin(rr*41.))*(.65+.35*sin(rr*9.)):0.;
- float tp=disc>0.?b-sqrt(disc):1e9;float vis=1.-a*.72;
+ float ring=tr>0.&&dot(d,C)>0.?smoothstep(1.35,1.42,rr)*(1.-smoothstep(2.15,2.3,rr))*(.55+.45*sin(rr*41.))*(.65+.35*sin(rr*9.)):0.;
+ float tp=disc>0.?b-sqrt(disc):1e9;if(tp<0.){disc=-1.;tp=1e9;}float vis=1.-a*.72;
  if(disc>0.){vec3 n=(d*tp-C)/r;float lat=dot(n,Nr);float bd=sin(lat*21.+vn(vec2(lat*26.,atan(n.x,n.z)*2.))*1.6);
   vec3 pc=mix(vec3(.72,.50,.34),vec3(.95,.84,.66),bd*.5+.5);pc*=smoothstep(-.2,.45,dot(n,uSun))*.95+.03;
   if(ring>0.&&tr<tp)pc=mix(pc,vec3(.86,.8,.68)*.8,ring*.8);
   c=mix(c,pc+c*.35,vis);
  }else if(ring>0.)c=mix(c,vec3(.86,.8,.68)*.85+c*.3,ring*.8*vis);
  vec3 M=normalize(MOON);float mb=dot(d,M);float md=mb*mb-1.+.0004;
- if(md>0.){vec3 n=(d*(mb-sqrt(md))-M)/.02;c=mix(c,vec3(.8,.8,.82)*(.05+max(dot(n,uSun),0.))+c*.3,vis);}
+ if(md>0.&&mb>0.){vec3 n=(d*(mb-sqrt(md))-M)/.02;c=mix(c,vec3(.8,.8,.82)*(.05+max(dot(n,uSun),0.))+c*.3,vis);}
  vec3 q=d*320.;vec3 ce=floor(q);float h=hash(ce.xy+ce.z*31.7);
  float st=step(.9975,h)*smoothstep(.45,.0,length(fract(q)-.5))*(.4+hash(ce.zy)*1.2);
  c+=vec3(st)*pow(1.-a,3.)*(disc>0.?0.:1.);
@@ -352,6 +352,7 @@ const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new 
 rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); rocks.frustumCulled = false; scene.add(rocks);
 const rockData = new Float32Array(ROCKS * 5); let rockCX = 1e9, rockCZ = 1e9;
 const tmpO = new THREE.Object3D(), tmpC = new THREE.Color();
+const ROCK_COL = [.08, .07, .07, .82, .9, .97, .45, .32, .62, .6, .3, .16, .4, .38, .35];
 function placeRocks(cx, cz) {
   const ix = Math.floor(cx / rockCell), iz = Math.floor(cz / rockCell);
   if (ix === rockCX && iz === rockCZ) return; rockCX = ix; rockCZ = iz;
@@ -362,13 +363,14 @@ function placeRocks(cx, cz) {
     const x = (gx + r1) * rockCell, z = (gz + r2) * rockCell, s = T.sample(x, z);
     const ok = s.h > 2 && s.lake < .3 && s.lava < .2 && r1 > .25;
     const size = ok ? 2 + r2 * r2 * 9 : 0;
-    rockData.set([x, s.h, z, size, s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4], n * 5);
-    const col = [[.08, .07, .07], [.82, .9, .97], [.45, .32, .62], [.6, .3, .16], [.4, .38, .35]][rockData[n * 5 + 4]];
-    rocks.setColorAt(n, tmpC.setRGB(col[0], col[1], col[2])); n++;
+    const o = n * 5, kind = s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4;
+    rockData[o] = x; rockData[o + 1] = s.h; rockData[o + 2] = z; rockData[o + 3] = size; rockData[o + 4] = kind;
+    rocks.setColorAt(n, tmpC.setRGB(ROCK_COL[kind * 3], ROCK_COL[kind * 3 + 1], ROCK_COL[kind * 3 + 2])); n++;
   }
   if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
 }
 function updateRocks(cx, cz) {
+  if (!rocks.visible) return;
   placeRocks(cx, cz);
   for (let i = 0; i < ROCKS; i++) {
     const o = i * 5, rx = rockData[o] - cx, rz = rockData[o + 2] - cz, s = rockData[o + 3];
@@ -385,6 +387,7 @@ try { const raw = localStorage.getItem(G.STORE); if (raw) state = G.restore(raw)
 const S = {x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
   landed: false, scan: 0, scanId: null, low: 0, lastAlt: state.pos.y, archSide: 0, shake: 0, heat: 0, t: 0, bump: 0};
 const camP = new THREE.Vector3(S.x, S.y + 6, S.z + 20);
+const camOff = new THREE.Vector3(0, 6, 20);
 let invert = false, mode = 'intro', sound = false;
 
 // ---------- Input ----------
@@ -454,7 +457,7 @@ function toggleLog() { if (mode !== 'fly') return; const l = $('log'); l.hidden 
 $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('click', toggleLog); $('tgt').addEventListener('click', toggleLog);
 $('inv').addEventListener('click', () => { invert = !invert; $('inv').textContent = invert ? 'Ohjaus: työntö ylös' : 'Ohjaus: veto ylös'; });
 $('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, landed: false}); persist(); renderLog(); });
-let resetArmed = 0;
+let resetArmed = -1e9;
 function confirmReset() { if (performance.now() - resetArmed < 4000) return true; resetArmed = performance.now(); $('reset').textContent = 'Paina uudelleen: kaikki löydöt nollataan'; setTimeout(() => $('reset').textContent = 'Aloita alusta', 4000); return false; }
 let mapBase = null;
 function drawMap() {
@@ -578,8 +581,9 @@ const proj = new THREE.Vector3();
 function updateCamera(dt) {
   fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
   const dist = 16 + Math.min(S.speed, 3000) * .004;
-  v3.set(S.x, S.y, S.z).addScaledVector(fwd, -dist); v3.y += 4.5;
-  const k = 1 - Math.exp(-dt * 7); camP.lerp(v3, k);
+  // Lag only the offset from the ship, so the camera keeps up at orbital speeds.
+  v3.copy(fwd).multiplyScalar(-dist); v3.y += 4.5;
+  camOff.lerp(v3, 1 - Math.exp(-dt * 7)); camP.set(S.x, S.y, S.z).add(camOff);
   const gc = T.ground(camP.x, camP.z); if (camP.y < gc + 2) camP.y = gc + 2;
   cam.position.set(0, camP.y, 0);
   v4.set(S.x - camP.x, S.y, S.z - camP.z).addScaledVector(fwd, 30);
@@ -595,7 +599,7 @@ function updateCamera(dt) {
   shadow.visible = sa < 80; if (shadow.visible) { shadow.position.set(S.x - camP.x, sg + .4, S.z - camP.z); const k = 14 + sa * .3; shadow.scale.set(k, k * 1.2, 1); shadow.rotation.z = S.yaw; shadow.material.opacity = .55 * (1 - sa / 80); }
   glare.position.copy(cam.position).addScaledVector(SUN, 60000); glare.material.opacity = .25 + .45 * Math.exp(-Math.max(camP.y, 0) / 20000);
   // Near plane follows the altitude so depth precision holds from the ground to orbit.
-  const near = Math.min(400, Math.max(.8, (camP.y - gc) * .004));
+  const near = Math.min(6, Math.max(.8, (camP.y - gc) * .004));
   if (Math.abs(cam.near - near) / near > .1) { cam.near = near; cam.updateProjectionMatrix(); }
 }
 function placeProps() {
@@ -661,8 +665,8 @@ function step(dt) {
   U.uCam.value.set(camP.x, camP.z); U.uCamY.value = camP.y; U.uTime.value = S.t;
   updateLevels(camP.x, camP.z, camP.y);
   sky.position.copy(cam.position);
-  placeProps(); updateRocks(camP.x, camP.z);
-  rocks.visible = camP.y - T.ground(camP.x, camP.z) < 3000;
+  placeProps();
+  rocks.visible = camP.y - T.ground(camP.x, camP.z) < 3000; updateRocks(camP.x, camP.z);
   for (const f of anim) f(S.t);
   const thrV = S.landed ? 0 : Math.max(.15, S.thr) * (S.boost ? 1.6 : 1);
   flames.forEach((f, i) => { if (i % 2 === 0) { f.scale.set(1, 1.5 + thrV * 5 + Math.random() * .4, 1); f.position.z = 4.5 + (1.5 + thrV * 5) / 2; } else f.material.opacity = .35 + thrV * .4; });
@@ -688,5 +692,5 @@ $('go').addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); });
 window.__v04 = {S, G, T, get state() { return state; }, set state(v) { state = v; }, renderer, cam, levels, step, fly, hud, fps: 0, get pr() { return pr; },
-  start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, yaw, pitch}); camP.set(x + Math.sin(yaw) * 18, y + 5, z + Math.cos(yaw) * 18); }};
+  start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, yaw, pitch}); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
 requestAnimationFrame(frame);

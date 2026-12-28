@@ -72,3 +72,8 @@ test('v04 page is self-contained and uses its own save key', () => {
   const app = readFileSync(new URL('../v04/app.mjs', import.meta.url), 'utf8');
   assert.ok(!/localStorage\.(setItem|getItem)\('avaruus-v0[123]/.test(app), 'does not touch older saves');
 });
+test('hash rounds like float32 and wraps cells at 1024 (CPU twin of the GPU hash)', () => {
+  for (let i = 0; i < 500; i++) { const h = T.hash(i * 37 - 9000, i * 11 + 4000); assert.ok(h >= 0 && h < 1); assert.equal(h, Math.fround(h)); }
+  assert.equal(T.hash(5, 7), T.hash(5 + 1024, 7 - 2048), 'cells wrap at 1024');
+  assert.ok(T.GLSL.includes('p=mod(p,1024.)'));
+});

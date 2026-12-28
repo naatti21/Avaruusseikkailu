@@ -17,11 +17,15 @@ const fract = x => x - Math.floor(x);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 
+// Cell coordinates wrap at 1024 so the hash only sees small integers, and every step is rounded
+// to float32 like the GPU does: the CPU and GPU terrain then agree to within centimetres.
+const F = Math.fround, frac32 = x => F(x - Math.floor(x));
 export function hash(x, y) {
-  let a = fract(x * .1031), b = fract(y * .1031), c = fract(x * .1031);
-  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
-  a += d; b += d; c += d;
-  return fract((a + b) * c);
+  x = x - 1024 * Math.floor(x / 1024); y = y - 1024 * Math.floor(y / 1024);
+  let a = frac32(F(x * F(.1031))), b = frac32(F(y * F(.1031))), c = a;
+  const d = F(F(F(a * F(b + F(33.33))) + F(b * F(c + F(33.33)))) + F(c * F(a + F(33.33))));
+  a = F(a + d); b = F(b + d); c = F(c + d);
+  return frac32(F(F(a + b) * c));
 }
 export function vn(x, y) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
@@ -95,7 +99,7 @@ const vec2 B_CAN=vec2(${f(BIOME.canyon[0])},${f(BIOME.canyon[1])});
 const vec2 B_VOL=vec2(${f(BIOME.volcano[0])},${f(BIOME.volcano[1])});
 const vec2 B_GEY=vec2(${f(BIOME.geyser[0])},${f(BIOME.geyser[1])});
 const vec2 TOWERP=vec2(${f(TOWER[0])},${f(TOWER[1])});
-float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float hash(vec2 p){p=mod(p,1024.);vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float vn(vec2 p){vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y)*2.-1.;}
 const mat2 OM=mat2(1.6,1.2,-1.2,1.6);
