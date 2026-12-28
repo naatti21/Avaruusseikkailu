@@ -13,29 +13,35 @@
 <div id="top">
   <button id="tgt" type="button" aria-label="Avaa loki ja valitse kohde"><span id="tgtName">Kohde</span><span id="tgtInfo"></span></button>
   <div id="stats"><div><b id="spd">0</b><small>m/s</small></div><div><b id="alt">0</b><small id="altU">m</small></div></div>
-  <div class="tb"><button id="logb" type="button" aria-label="Loki">Loki <span id="cnt">0/8</span></button><button id="snd" type="button" aria-label="Äänet">Ääni</button></div>
+  <div class="tb"><button id="logb" type="button">Kartta</button><button id="snd" type="button" aria-label="Äänet">Ääni</button></div>
 </div>
+<div id="res" aria-label="Varasto"></div><div id="goal"></div><div id="gain" aria-live="polite"></div>
 <div id="mark" hidden><div id="ring"></div><div id="mtxt"></div></div>
 <div id="warn" hidden>NOUSE</div>
 <div id="note" role="status"></div>
 <div id="fps" hidden></div>
 <div class="ctl" id="stick"><div id="knob"></div></div>
 <button class="ctl" id="boost" type="button">TEHO</button>
+<button class="ctl" id="scan" type="button">SKANNAA</button>
+<div class="ctl" id="acts"><button id="act" type="button" hidden></button><button id="act2" type="button" hidden>Nouse</button></div>
 <div class="ctl" id="thr" aria-label="Kaasu"><div id="thrFill"></div><span>KAASU</span></div>
 
 <section id="log" hidden>
-  <header><h1>Retkikunnan loki</h1><button id="logx" type="button" aria-label="Sulje">✕</button></header>
+  <header><h1 id="planetT">Ilmatar</h1><button id="logx" type="button" aria-label="Sulje">✕</button></header>
   <canvas id="map" width="320" height="320"></canvas>
-  <ol id="list"></ol>
-  <h2>Taidonnäytteet</h2><ul id="feats"></ul>
+  <div class="tabs"><button id="b-sites" class="on" type="button">Tukikohdat</button><button id="b-story" type="button">Retkikunta</button></div>
+  <div id="t-sites"><div id="sites"></div><h2>Maailmat</h2><div id="planets"></div></div>
+  <div id="t-story" hidden><ol id="list"></ol><h2>Taidonnäytteet</h2><ul id="feats"></ul></div>
   <div class="row"><button id="inv" type="button">Nokka ylös: veto alas (käänteinen)</button><button id="reset" type="button">Aloita alusta</button></div>
 </section>
+<section id="base" hidden><header><h1 id="baseT"></h1><button id="basex" type="button" aria-label="Sulje">✕</button></header><p id="baseP"></p><div id="mods"></div></section>
+<div id="jump" hidden><div class="kicker">Matkalla</div><h1 id="jumpT"></h1></div>
 <section id="card" hidden><div class="kicker">Uusi löytö</div><h1 id="cardT"></h1><p id="cardP"></p><button id="cardX" type="button">Jatka lentoa</button></section>
 
-<div id="msg"><div class="kicker">Avaruusseikkailu 0.4 · Löytöretki</div><h1>Ilmatar</h1>
-  <p>Kuura-retkikunta laskeutui Ilmattarelle ja katosi. Sen viestimajakka kiertää yhä planeettaa. Lennä kiertoradalta pilvien läpi pinnalle, etsi retkikunnan jäljet ja selvitä, minne se lähti.</p>
-  <p>Lennä merkin luo ja pysy sen lähellä hetki, niin alus tallentaa löydön. Taisteluja ei ole. Maahan törmääminen ei tuhoa alusta.</p>
-  <p class="small">Vasen peukalo ohjaa, oikea liukusäädin on kaasu ja TEHO kiihdyttää. Kaasu nollaan lähellä maata laskeutuu. Tietokoneella: nuolet tai WASD ohjaavat, R/F kaasu, välilyönti tehoa, L loki.</p>
+<div id="msg"><div class="kicker">Avaruusseikkailu 0.4 · Tukikohdat</div><h1>Ilmatar</h1>
+  <p>Lennä kiertoradalta pinnalle, skannaa raaka-aineet ja rakenna tukikohtia. Kaivokset louhivat, lennokit kuljettavat ja laboratorio parantaa alusta. Signaalimasto avaa reitin seuraavaan maailmaan.</p>
+  <p>Kadonneen Kuura-retkikunnan jäljet ovat yhä planeetalla. Niistä löytyy myös maston piirustukset. Taisteluja ei ole, eikä törmäys tuhoa alusta.</p>
+  <p class="small">Vasen peukalo ohjaa ja oikea liukusäädin on kaasu. Laskeudu-nappi vie aluksen itse esiintymälle. Tietokoneella: nuolet tai WASD, R/F kaasu, välilyönti teho, Q skannaus, E toiminto, L kartta.</p>
   <button id="go" type="button">Aloita</button><div id="load">Ladataan…</div></div>
 <script src="./vendor/three.min.js"></script>
 <script type="module" src="./app.mjs"></script>

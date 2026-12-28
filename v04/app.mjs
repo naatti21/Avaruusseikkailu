@@ -1,8 +1,14 @@
-// Avaruusseikkailu 0.4 "Löytöretki": fly from orbit down to planet Ilmatar and explore.
+// Avaruusseikkailu 0.4 "Tukikohdat": fly from orbit to the surface, scan, build bases and open the next planet.
 // Rendering: the planet is a camera-centred clipmap of 12 grid levels whose heights come from the
 // GLSL terrain function, bent onto the sphere in the vertex shader (no loading screens or cuts).
 import * as T from './terrain.mjs';
+import * as B from './bases.mjs';
 import * as G from './game.mjs';
+import * as K from './sky.mjs';
+import * as L from './life.mjs';
+import * as M from './models.mjs';
+import * as A from './audio.mjs';
+const SKY = K.SKY;
 const THREE = window.THREE;
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -11,38 +17,23 @@ const SHOW_FPS = Q.has('fps');
 
 // ---------- Renderer ----------
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'});
+const renderer = new THREE.WebGLRenderer({canvas, antialias: !LOW, powerPreference: 'high-performance'});
 const MAX_PR = Math.min(devicePixelRatio || 1, LOW ? 1 : 1.75); let pr = Math.min(MAX_PR, 1.25); renderer.setPixelRatio(pr);
 renderer.setClearColor(0x000000);
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(64, 1, 1, 2.5e6);
 scene.add(cam);
 const SUN = new THREE.Vector3(.55, .30, -.78).normalize();
-const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}};
-
-const SKY = T.GLSL + `
-uniform vec3 uSun;uniform float uCamY;uniform float uTime;uniform vec2 uCam;
-vec3 tm(vec3 c){c=1.-exp(-c*1.35);float l=dot(c,vec3(.299,.587,.114));c=max(mix(vec3(l),c,1.18),0.);return mix(c,c*c*(3.-2.*c),.35);}
-float atmA(float hc){return exp(-max(hc,0.)/9000.);}
-vec3 fogCol(vec3 d,float hc){
- float a=atmA(hc);float dip=acos(clamp(PR/(PR+max(hc,0.)),0.,1.));float e=d.y+sin(dip);
- float su=max(dot(d,uSun),0.);float low=1.-smoothstep(0.,.45,uSun.y);
- vec3 hor=mix(vec3(.56,.74,.84),vec3(1.,.66,.42),low*pow(su,3.)*.85);vec3 zen=vec3(.10,.30,.58);
- vec3 c=mix(hor,zen,pow(clamp(e,0.,1.),.5))*a;
- vec2 hz=normalize(vec2(d.x,d.z)+1e-5);float side=smoothstep(-.6,.4,dot(hz,normalize(uSun.xz)));
- c+=hor*(exp(-abs(e)*mix(10.,22.,1.-a))*.8+exp(-abs(e)*90.)*.6)*(1.-a)*(.25+.85*side);
- c+=vec3(1.,.82,.58)*pow(su,8.)*.4*(.25+a);
- return c;}
-`;
+const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}, uDay: {value: 1}, uBase: {value: new THREE.Vector4(0, 0, 0, 0)}, uPulse: {value: new THREE.Vector4(0, 0, 0, 0)}, ...T.UNI, ...K.LU};
 
 // ---------- Sky ----------
 const skyMat = new THREE.ShaderMaterial({uniforms: U, depthWrite: false, depthTest: false, side: THREE.BackSide,
   vertexShader: `varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
   fragmentShader: `precision highp float;varying vec3 vD;` + SKY + `
-const vec3 GG=vec3(-.62,.36,-.70);const vec3 MOON=vec3(.35,.55,.76);
-void main(){vec3 d=normalize(vD);float a=atmA(uCamY);vec3 c=fogCol(d,uCamY);
- float su=max(dot(d,uSun),0.);c+=vec3(1.,.93,.8)*smoothstep(.9994,.9997,su)*6.;
- vec3 C=normalize(GG);float r=.15;float b=dot(d,C);float disc=b*b-1.+r*r;vec3 Nr=normalize(vec3(.28,1.,.32));
+const vec3 MOON=vec3(.35,.55,.76);
+void main(){vec3 d=normalize(vD);float a=atmA(uCamY);vec3 c=fogCol(d,uCamY);a*=uDay;
+ float su=max(dot(d,uSun),0.);c+=vec3(1.,.93,.8)*(smoothstep(.9994,.9997,su)*6.+pow(su,900.)*.7)*smoothstep(-.05,.0,uSun.y+.02);
+ vec3 C=normalize(GIANT);float r=.15;float b=dot(d,C);float disc=b*b-1.+r*r;vec3 Nr=normalize(vec3(.28,1.,.32));
  float dn=dot(d,Nr);float tr=abs(dn)>1e-4?dot(C,Nr)/dn:-1.;vec3 P=d*tr-C;float rr=length(P)/r;
  float ring=tr>0.&&dot(d,C)>0.?smoothstep(1.35,1.42,rr)*(1.-smoothstep(2.15,2.3,rr))*(.55+.45*sin(rr*41.))*(.65+.35*sin(rr*9.)):0.;
  float tp=disc>0.?b-sqrt(disc):1e9;if(tp<0.){disc=-1.;tp=1e9;}float vis=1.-a*.72;
@@ -56,6 +47,7 @@ void main(){vec3 d=normalize(vD);float a=atmA(uCamY);vec3 c=fogCol(d,uCamY);
  vec3 q=d*320.;vec3 ce=floor(q);float h=hash(ce.xy+ce.z*31.7);
  float st=step(.9975,h)*smoothstep(.45,.0,length(fract(q)-.5))*(.4+hash(ce.zy)*1.2);
  c+=vec3(st)*pow(1.-a,3.)*(disc>0.?0.:1.);
+ if(uDay<.6&&d.y>.02){float az=atan(d.x,-d.z);float cu=vn(vec2(az*3.+uTime*.03,uTime*.05))*.12;float bnd=d.y-.24-cu;float ray=vn(vec2(az*38.+cu*30.,uTime*.25))*.4+.6;c+=(vec3(.10,.95,.55)*exp(-max(bnd,0.)*11.)+vec3(.45,.15,.8)*exp(-abs(bnd-.16)*9.)*.5)*smoothstep(-.03,.03,bnd)*ray*(1.-smoothstep(.4,1.7,abs(az)))*atmA(uCamY)*(1.-uDay/.6)*.38;}
  gl_FragColor=vec4(tm(c),1.);}`});
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1e6, 32, 16), skyMat);
 sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
@@ -85,33 +77,36 @@ void main(){
  if(th>1.35)gl_Position=vec4(0.,0.,2.,1.);
 }`;
 const terrFS = `precision highp float;
-uniform vec3 uHole;
+uniform vec3 uHole;uniform vec4 uBase,uPulse;
 varying vec3 vP,vN,vUp;varying vec2 vAbs;varying float vH,vSl;varying vec4 vW,vM;
 ` + SKY + `
 void main(){
  if(uHole.z>0.&&abs(vAbs.x-uHole.x)<uHole.z&&abs(vAbs.y-uHole.y)<uHole.z)discard;
  vec3 V=vP-vec3(0.,uCamY,0.);float L=length(V);vec3 vd=V/L;float fd=smoothstep(2500.,200.,L);
  vec3 N=normalize(vN),up=normalize(vUp);
- if(fd>0.&&vH>0.){vec2 q=vAbs/7.;float b0=vn(q),bx=vn(q+vec2(.35,0.)),bz=vn(q+vec2(0.,.35));
-  vec2 q2=vAbs/38.;float c0=vn(q2),cx=vn(q2+vec2(.35,0.)),cz=vn(q2+vec2(0.,.35));
-  N=normalize(N+vec3(b0-bx+(c0-cx)*1.6,0.,b0-bz+(c0-cz)*1.6)*fd*(1.2-.6*vSl));}
+ // Relief finer than the mesh: three scales, each faded where it would only shimmer.
+ if(vH>0.){float f2=smoothstep(9000.,1500.,L);vec2 g=vec2(0.);
+  if(f2>0.){vec2 q=vAbs/64.;float a0=vn(q);g+=vec2(a0-vn(q+vec2(.3,0.)),a0-vn(q+vec2(0.,.3)))*.75*f2;}
+  if(fd>0.){vec2 q=vAbs/13.;float a0=vn(q);g+=vec2(a0-vn(q+vec2(.3,0.)),a0-vn(q+vec2(0.,.3)))*.5*fd;}
+  float fn=smoothstep(260.,30.,L);if(fn>0.){vec2 q=vAbs/1.7;float a0=vn(q);g+=vec2(a0-vn(q+vec2(.3,0.)),a0-vn(q+vec2(0.,.3)))*.45*fn;}
+  N=normalize(N+vec3(g.x,0.,g.y)*(1.25-.7*smoothstep(.8,1.,vSl))*(1.-vM.x*.8));}
  float n=vn(vAbs/45.)*.5*smoothstep(12000.,1500.,L)+vn(vAbs/9.)*.3*fd+vn(vAbs/420.)*.4;
  float sl=vSl+n*.05;
- float wi=vW.x,wc=vW.y,wk=vW.z,wv=vW.w,wg=vM.w,wp=max(0.,1.-wi-wc-wk-wv-wg);
- vec3 rock=mix(vec3(.30,.28,.26),vec3(.42,.39,.35),n*.5+.5);
- vec3 cP=mix(rock,mix(vec3(.10,.28,.20),vec3(.30,.44,.20),n*.5+.5),smoothstep(.74,.86,sl));
- vec3 cG=mix(vec3(.66,.60,.48),vec3(.86,.80,.68),n*.5+.5);
- float pn=vn(vAbs/55.+vec2(3.,1.))*smoothstep(4000.,1000.,length(vAbs-B_GEY));float pool=smoothstep(.55,.6,pn);cG=mix(cG,vec3(.95,.55,.18),smoothstep(.4,.55,pn)*(1.-pool)*.8);
- cG=mix(cG,vec3(.08,.55,.62),pool);
- vec3 cI=mix(vec3(.50,.66,.80),vec3(.90,.94,1.),smoothstep(.70,.86,sl));
+ float wi=vW.x,wc=vW.y,wk=vW.z,wv=vW.w,wg=vM.w*(1.-smoothstep(2600.,7600.,length(vAbs-B_GEY)+vn(vAbs/2100.)*1900.)),wp=max(0.,1.-wi-wc-wk-wv-wg);
+ vec3 rock=mix(vec3(.17,.155,.14),vec3(.34,.31,.27),sin(vH*.11+n*3.)*.25+n*.4+.5);
+ vec3 cP=mix(rock,mix(u_pl0,u_pl1,clamp(n*.8+.42+vn(vAbs/1300.)*.35,0.,1.)),smoothstep(.76,.88,sl));
+ vec3 cG=mix(u_gr0,u_gr1,n*.7+.5);
+ float pn=vn(vAbs/55.+vec2(3.,1.))*(1.-smoothstep(900.,3800.,length(vAbs-B_GEY)));float pool=smoothstep(.55,.6,pn);cG=mix(cG,vec3(.88,.36,.06),smoothstep(.36,.55,pn)*(1.-pool)*.85);
+ cG=mix(cG,mix(vec3(.02,.30,.42),vec3(.10,.66,.62),1.-smoothstep(.6,.75,pn)),pool);
+ vec3 cI=mix(vec3(.36,.50,.64),vec3(.84,.89,.96),smoothstep(.66,.88,sl));
  float lake=vM.x;float cr=1.-smoothstep(0.,.05,abs(vn(vAbs/30.)));float eye=length(vAbs-B_ICE);
  vec3 lc=mix(vec3(.38,.62,.80),vec3(.16,.34,.55),smoothstep(300.,0.,abs(eye-1400.+vn(vAbs/200.)*150.)));
  cI=mix(cI,mix(lc,vec3(.9,.97,1.),cr*.55),lake);
- vec3 cC=mix(vec3(.14,.10,.22),vec3(.52,.42,.70),smoothstep(.68,.88,sl));
+ vec3 cC=mix(vec3(.10,.055,.19),mix(vec3(.30,.19,.50),vec3(.56,.40,.66),n*.6+.5),smoothstep(.68,.90,sl));
  float vein=(1.-smoothstep(0.,.035,abs(vn(vAbs/90.))))*(1.-smoothstep(.85,.95,sl));
  float bands=sin(vH*.075+n*2.2)*.5+.5;
- vec3 cK=mix(mix(vec3(.50,.20,.10),vec3(.80,.48,.24),bands),vec3(.82,.62,.42),smoothstep(.88,.96,sl));
- vec3 cV=mix(vec3(.06,.055,.055),vec3(.24,.22,.21),smoothstep(.6,.9,sl)*(n*.5+.5));
+ vec3 cK=mix(mix(vec3(.36,.10,.045),vec3(.80,.36,.13),bands),mix(vec3(.62,.30,.13),vec3(.84,.55,.30),n*.7+.5),smoothstep(.86,.96,sl));
+ vec3 cV=mix(vec3(.028,.024,.026),vec3(.13,.105,.10),smoothstep(.6,.9,sl)*(n*.5+.5));
  vec3 col=cP*wp+cG*wg+cI*wi+cC*wc+cK*wk+cV*wv;
  float snow=smoothstep(820.,1050.,vH+n*90.)*smoothstep(.6,.8,sl)*(1.-wv);col=mix(col,vec3(.92,.95,.98),snow);
  float land=vM.z;col=mix(col,vec3(.78,.72,.56),smoothstep(14.,4.,vH)*step(0.,vH)*land*(1.-lake));
@@ -121,7 +116,7 @@ void main(){
  col=mix(col,vec3(.05,.03,.02),lava*.6);em+=vec3(1.,.30,.05)*lava*lf*1.8*mix(1.,smoothstep(.3,.7,vn(vAbs/25.+uTime*.02)*.5+.6),fd);
  float spec=0.;
  if(vH<0.){float dep=-vH;
-  col=mix(vec3(.05,.33,.38),vec3(.01,.07,.12),smoothstep(0.,140.,dep));
+  col=mix(u_sea0,u_sea1,smoothstep(0.,140.,dep));
   vec2 wv2=vec2(vn(vAbs/18.+uTime*.25),vn(vAbs/18.-uTime*.2+5.));
   N=normalize(up+vec3(wv2.x,0.,wv2.y)*.06);
   float fr=pow(1.-max(dot(-vd,N),0.),4.);col=mix(col,fogCol(reflect(vd,N),0.),.25+.6*fr);
@@ -131,9 +126,12 @@ void main(){
  float sunUp=dot(up,uSun);float lit=smoothstep(-.12,.12,sunUp);
  float cs=1.-.55*cloudS(vAbs+uSun.xz/max(uSun.y,.15)*(${T.CLOUD}.-max(vH,0.)),uTime)*smoothstep(${T.CLOUD}.,0.,vH);
  float ao=.65+.35*smoothstep(.55,.95,vSl);
- float dl=max(dot(N,uSun),0.)*lit*cs;
- vec3 amb=vec3(.30,.38,.46)*ao*(.55+.45*N.y)*(.25+.75*smoothstep(-.3,.1,sunUp));
- col=col*(vec3(1.,.9,.76)*1.25*dl+amb)+em+vec3(1.,.9,.75)*spec*lit;
+  // Trodden ground and lamp light around the nearest base.
+ float bd=length(vAbs-uBase.xy);if(uBase.w>0.&&bd<400.){float tr=smoothstep(135.+n*50.,60.,bd)*uBase.w;col=mix(col,vec3(.20,.165,.13)*(1.+n*.35),tr*.62);em+=col*vec3(1.,.66,.34)*(exp(-bd*bd/3200.)*.9+exp(-bd*bd/14000.)*.35)*uBase.z;}
+ col=col*light(N,cs)*mix(1.,ao,.7)*mix(.35,1.,max(lit,1.-uDay))+em+vec3(1.,.9,.75)*spec*lit*uDay;
+ // Scanner pulse travelling over the ground.
+ if(uPulse.w>0.){float pd=length(vAbs-uPulse.xy)-uPulse.z;float pw=20.+uPulse.z*.012;float g2=smoothstep(.93,1.,max(abs(sin(vAbs.x*.0157)),abs(sin(vAbs.y*.0157))))*smoothstep(6000.,500.,L);
+  col+=vec3(.25,1.,.82)*uPulse.w*(exp(-pd*pd/(pw*pw))*.9+step(pd,0.)*exp(min(pd,0.)/(pw*14.))*(.05+.6*g2));}
  col=mix(col,fogCol(vd,uCamY),haze(uCamY,max(vH,0.),L));
  gl_FragColor=vec4(tm(col),1.);
 }`;
@@ -152,7 +150,7 @@ function updateLevels(cx, cz, cy) {
     const L = levels[l], c = L.c;
     L.snapX = Math.round(cx / (2 * c)) * 2 * c; L.snapZ = Math.round(cz / (2 * c)) * 2 * c;
     L.mat.uniforms.uSnap.value.set(L.snapX, L.snapZ);
-    if (l > 0) { const F = levels[l - 1]; L.mat.uniforms.uHole.value.set(F.snapX, F.snapZ, N / 2 * F.c); }
+    if (l > 0) { const F = levels[l - 1]; L.mat.uniforms.uHole.value.set(F.snapX, F.snapZ, (N / 2 - .5) * F.c); }
     const inner = l > 0 ? N / 2 * levels[l - 1].c : 0;
     L.m.visible = inner < horizon;
   }
@@ -178,11 +176,11 @@ void main(){vec3 n=normalize(vP+vec3(0.,PR,0.));float th=acos(clamp(n.y,-1.,1.))
  vec2 a=uCam+dir*th*PR;float d=cloudD(a+vec2(uSeed),uTime);if(d<.02)discard;
  vec3 V=vP-vec3(0.,uCamY,0.);float L=length(V);vec3 vd=V/L;
  float above=smoothstep(uAlt-50.,uAlt+50.,uCamY);float sunUp=dot(n,uSun);float lit=smoothstep(-.15,.2,sunUp);
- float edge=vn(a/700.+uTime*.01)*.5+.5;
- vec3 top=mix(vec3(1.,.86,.72),vec3(1.,.98,.95),smoothstep(0.,.5,uSun.y))*(1.05-.25*edge);
- vec3 bot=vec3(.42,.47,.55)*(.8+.4*(1.-d));
- vec3 col=mix(bot,top,above*.85+.15*(1.-d))*(.18+.82*lit);
- col+=vec3(1.,.7,.45)*pow(max(dot(vd,uSun),0.),6.)*.5*(1.-d)*lit;
+ float edge=vn(a/700.+uTime*.01)*.5+.5;float thick=cloudS(a+vec2(uSeed)+uSun.xz*700.,uTime);float dusk=(1.-smoothstep(0.,.4,uSun.y))*smoothstep(-.2,.02,uSun.y);
+ vec3 top=mix(vec3(1.,.97,.93),vec3(1.,.55,.34),dusk)*(1.02-.30*thick-.12*edge);
+ vec3 bot=mix(vec3(.70,.78,.88),vec3(.62,.36,.40),dusk)*(1.06-.34*d*thick);
+ vec3 col=mix(bot,top,clamp(above*.85+.6*(1.-thick),0.,1.))*mix(.09,1.08,max(uDay,dusk*.6)*mix(1.,.18+.82*lit,above));
+ col+=vec3(1.,.72,.45)*pow(max(dot(vd,uSun),0.),6.)*.6*(1.-d)*lit;
  col=mix(col,fogCol(vd,uCamY),haze(uCamY,uAlt,L)*.85);
  float al=d*.92*smoothstep(40.,900.,L);
  gl_FragColor=vec4(tm(col),al);}`;
@@ -195,29 +193,12 @@ for (const [alt, seed] of LOW ? [[T.CLOUD, 0]] : [[T.CLOUD, 0], [T.CLOUD + 380, 
 
 // ---------- Lights, fog for meshes ----------
 const sunL = new THREE.DirectionalLight(0xfff0d8, 1.25); sunL.position.copy(SUN).multiplyScalar(100); scene.add(sunL, sunL.target);
-scene.add(new THREE.HemisphereLight(0x9fc4d8, 0x40362e, .55));
+const hemi = new THREE.HemisphereLight(0x9fc4d8, 0x40362e, .55); scene.add(hemi);
+const moon = new THREE.DirectionalLight(0x9db4ff, 0); moon.position.set(-62, 36, -70); scene.add(moon);
 scene.fog = new THREE.FogExp2(0x9ec2cc, 0);
 
 // ---------- Ship ----------
 const ship = new THREE.Group(); scene.add(ship);
-const hullM = new THREE.MeshStandardMaterial({color: 0xe8ecef, metalness: .35, roughness: .42});
-const darkM = new THREE.MeshStandardMaterial({color: 0x2a3036, metalness: .5, roughness: .5});
-const accM = new THREE.MeshStandardMaterial({color: 0xf07a22, metalness: .2, roughness: .5});
-const glassM = new THREE.MeshStandardMaterial({color: 0x14303f, metalness: .9, roughness: .12, emissive: 0x05202a});
-{
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(.75, 1.25, 8, 10), hullM); body.rotation.x = Math.PI / 2; ship.add(body);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(.75, 4.2, 10), hullM); nose.rotation.x = -Math.PI / 2; nose.position.z = -6.1; ship.add(nose);
-  const can = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), glassM); can.scale.set(.62, .5, 1.8); can.position.set(0, .7, -3.2); ship.add(can);
-  const ws = new THREE.Shape(); ws.moveTo(0, -2.2); ws.lineTo(5.4, 1.8); ws.lineTo(5.4, 2.7); ws.lineTo(0, 3.2); ws.lineTo(0, -2.2);
-  const wg = new THREE.ExtrudeGeometry(ws, {depth: .22, bevelEnabled: false}); wg.rotateX(Math.PI / 2);
-  for (const sx of [1, -1]) {
-    const w = new THREE.Mesh(wg, hullM); w.scale.x = sx; w.position.set(.4 * sx, -.15, 0); w.rotation.z = -.05 * sx; ship.add(w);
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(.25, .3, 1.4), accM); tip.position.set(5.75 * sx, -.12, 2.3); ship.add(tip);
-    const nac = new THREE.Mesh(new THREE.CylinderGeometry(.55, .62, 4.2, 10), darkM); nac.rotation.x = Math.PI / 2; nac.position.set(1.7 * sx, -.1, 2.6); ship.add(nac);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.7, 2.2), hullM); fin.position.set(.9 * sx, 1.0, 3.2); fin.rotation.z = .35 * sx; fin.rotation.x = .25; ship.add(fin);
-  }
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(.35, .1, 5), accM); stripe.position.set(0, .95, 1.2); ship.add(stripe);
-}
 function glowTex(stops) {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
   const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [o, s] of stops) g.addColorStop(o, s);
@@ -228,22 +209,23 @@ const smokeT = glowTex([[0, 'rgba(255,255,255,.9)'], [.5, 'rgba(255,255,255,.45)
 const flameM = new THREE.MeshBasicMaterial({color: 0x8fc8ff, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false});
 const flames = [];
 for (const sx of [1, -1]) {
-  const f = new THREE.Mesh(new THREE.ConeGeometry(.45, 1, 10, 1, true), flameM); f.rotation.x = Math.PI / 2; f.position.set(1.7 * sx, -.1, 4.7); ship.add(f); flames.push(f);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0x9fd0ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); s.scale.set(2.4, 2.4, 1); s.position.set(1.7 * sx, -.1, 4.8); ship.add(s); flames.push(s);
+  const f = new THREE.Mesh(new THREE.ConeGeometry(.45, 1, 10, 1, true), flameM); f.rotation.x = Math.PI / 2; f.position.set(2.05 * sx, -.02, 5.4); ship.add(f); flames.push(f);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0x9fd0ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); s.scale.set(2.2, 2.2, 1); s.position.set(2.05 * sx, -.02, 5.6); ship.add(s); flames.push(s);
 }
 const plasma = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({color: 0xff7a3a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide}));
 plasma.scale.set(4.5, 3, 9); plasma.position.z = -3; ship.add(plasma);
 
-// Ship reflections: the sky rendered once into an environment map.
+// Reflections for the ship and buildings: the sky rendered once into an environment map.
+let baseMats;
 {
   const envScene = new THREE.Scene(); const sk = new THREE.Mesh(sky.geometry, skyMat); sk.frustumCulled = false; envScene.add(sk);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(4e6, 4e6), new THREE.MeshBasicMaterial({color: 0x3a4a40})); ground.rotation.x = -Math.PI / 2; ground.position.y = -2000; envScene.add(ground);
   U.uCamY.value = 1500;
   const rt = new THREE.WebGLCubeRenderTarget(64); const cc = new THREE.CubeCamera(1, 3e6, rt); cc.update(renderer, envScene);
   const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromCubemap(rt.texture).texture;
-  for (const m of [hullM, darkM, accM, glassM]) { m.envMap = env; m.envMapIntensity = .9; m.needsUpdate = true; }
-  pm.dispose();
+  baseMats = M.init(THREE, env); pm.dispose();
 }
+const shipM = M.ship(); ship.add(shipM);
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({map: glowT, color: 0x000000, transparent: true, opacity: .5, depthWrite: false, fog: false}));
 shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 20; scene.add(shadow);
 const glare = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xffe2b8, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, opacity: .6}));
@@ -253,12 +235,16 @@ glare.scale.set(26000, 26000, 1); glare.renderOrder = -5; scene.add(glare);
 const props = [];       // {g: Group, x, z, y}
 const colliders = [];   // flat-space shapes: {k:'cyl', x, z, r, y0, y1} | {k:'arch', ...}
 const stdM = (color, o = {}) => new THREE.MeshStandardMaterial({color, roughness: .8, metalness: .05, ...o});
-function place(x, z, y) { const g = new THREE.Group(); scene.add(g); props.push({g, x, z, y}); return g; }
+function place(x, z, y, far = 1e9) { const g = new THREE.Group(); scene.add(g); const p = {g, x, z, y, far, site: null}; props.push(p); return g; }
+function dropProps(keep) {
+  for (let i = props.length - 1; i >= 0; i--) { const p = props[i]; if (keep(p)) continue; scene.remove(p.g); p.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); props.splice(i, 1); }
+}
 const anim = [];
 function buildLandmarks() {
-  for (const l of G.LANDMARKS) {
-    const gh = T.ground(l.x, l.z);
-    if (l.id === 'beacon') {
+  dropProps(() => false); anim.length = 0; colliders.length = 0; archInfo = null;
+  for (const l of G.landmarksOf(state.planet)) {
+    const gh = T.ground(l.x, l.z), model = l.build || l.id;
+    if (model === 'beacon') {
       const g = place(l.x, l.z, l.alt);
       const m = stdM(0xc9ced4, {metalness: .6, roughness: .35});
       const core = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 40, 12), m); g.add(core);
@@ -266,7 +252,7 @@ function buildLandmarks() {
       for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(46, .6, 14), stdM(0x1d3d6e, {metalness: .7, roughness: .3})); p.position.x = s * 52; g.add(p); }
       const light = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xff4a3a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); light.position.y = 24; light.scale.set(30, 30, 1); g.add(light);
       anim.push(t => { light.material.opacity = (Math.sin(t * 3) > .6) ? 1 : .1; g.rotation.y = t * .05; });
-    } else if (l.id === 'geyser') {
+    } else if (model === 'geyser') {
       const g = place(l.x, l.z, gh);
       for (let i = 0; i < 5; i++) {
         const a = i * 1.3, rr = 60 + i * 55, x = Math.cos(a) * rr, z = Math.sin(a) * rr, h0 = T.ground(l.x + x, l.z + z) - gh;
@@ -283,7 +269,7 @@ function buildLandmarks() {
           for (let k = 0; k < puffs.length; k++) { const s = puffs[k]; const f = ((t * .25 + k / 6) % 1); s.position.set(x + Math.sin(k * 2 + t * .2) * 10 * f, h0 + 20 + f * (60 + 180 * on), z); const sc = 25 + 70 * f; s.scale.set(sc, sc, 1); s.material.opacity = (1 - f) * (.25 + .5 * on); }
         });
       }
-    } else if (l.id === 'lander') {
+    } else if (model === 'lander') {
       const g = place(l.x, l.z, gh - 6);
       const m = stdM(0xb8b2a6, {metalness: .4, roughness: .6}), r = stdM(0x9a4a22);
       const b = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 18, 12), m); b.position.y = 9; g.add(b);
@@ -292,7 +278,7 @@ function buildLandmarks() {
       for (let i = 0; i < 3; i++) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 16, 1.5), m); const a = i * 2.09; leg.position.set(Math.cos(a) * 13, 4, Math.sin(a) * 13); leg.rotation.z = Math.cos(a) * .5; leg.rotation.x = -Math.sin(a) * .5; g.add(leg); }
       g.rotation.z = .22; g.rotation.x = .1;
       colliders.push({k: 'cyl', x: l.x, z: l.z, r: 16, y0: gh - 10, y1: gh + 30});
-    } else if (l.id === 'ice') {
+    } else if (model === 'ice') {
       const g = place(l.x, l.z, T.height(l.x, l.z));
       const m = new THREE.MeshStandardMaterial({color: 0x9fd8ff, emissive: 0x1a5a9a, roughness: .15, metalness: .1, transparent: true, opacity: .88});
       for (let i = 0; i < 9; i++) {
@@ -302,7 +288,7 @@ function buildLandmarks() {
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0x6ab8ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .5})); glow.position.y = 200; glow.scale.set(420, 420, 1); g.add(glow);
       anim.push(t => { glow.material.opacity = .3 + .15 * Math.sin(t * 1.4); });
       colliders.push({k: 'cyl', x: l.x, z: l.z, r: 34, y0: -100, y1: T.height(l.x, l.z) + 330});
-    } else if (l.id === 'crystal') {
+    } else if (model === 'crystal') {
       const g = place(l.x, l.z, gh);
       const m = new THREE.MeshStandardMaterial({color: 0xb58cff, emissive: 0x4a1a9a, roughness: .2, metalness: .2, flatShading: true});
       for (let i = 0; i < 26; i++) {
@@ -318,7 +304,7 @@ function buildLandmarks() {
         o.position.set(x, y + 10 * s, z); o.rotation.set(Math.sin(i) * .4, i, Math.cos(i) * .4); o.scale.set(s, s * (1 + (i % 3)), s); o.updateMatrix(); inst.setMatrixAt(i, o.matrix);
       }
       g.add(inst);
-    } else if (l.id === 'arch') {
+    } else if (model === 'arch') {
       const legA = T.ground(l.x - 230, l.z), legB = T.ground(l.x + 230, l.z), base = Math.min(legA, legB) - 30;
       const g = place(l.x, l.z, base);
       const m = stdM(0xa8532c, {roughness: .95, flatShading: true});
@@ -326,14 +312,14 @@ function buildLandmarks() {
       for (const s of [1, -1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(45, 60, 120, 8), m); leg.position.set(s * 230, -40, 0); g.add(leg); }
       colliders.push({k: 'arch', x: l.x, z: l.z, y: base, R: 230, r: 44});
       archInfo = {x: l.x, z: l.z, y: base};
-    } else if (l.id === 'volcano') {
+    } else if (model === 'volcano') {
       const g = place(l.x, l.z, T.height(l.x, l.z));
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xff5a1a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: .7})); glow.position.y = 80; glow.scale.set(1400, 700, 1); g.add(glow);
       const puffs = [];
       for (let k = 0; k < (LOW ? 14 : 24); k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: smokeT, color: 0x4a4644, transparent: true, depthWrite: false})); g.add(s); puffs.push(s); }
       anim.push(t => { glow.material.opacity = .55 + .15 * Math.sin(t * 2.3);
         for (let k = 0; k < puffs.length; k++) { const s = puffs[k]; const f = (t * .03 + k / puffs.length) % 1; s.position.set(Math.sin(k * 1.7) * 120 * f + f * f * 1400, 250 + f * 3600, Math.cos(k * 2.3) * 120 * f + f * 500); const sc = 300 + 1500 * f; s.scale.set(sc, sc, 1); s.material.opacity = Math.min(1, f * 6) * (1 - f) * .85; s.material.color.setScalar(.22 + .25 * f); } });
-    } else if (l.id === 'tower') {
+    } else if (model === 'tower') {
       const g = place(l.x, l.z, gh - 20);
       const m = stdM(0x1c2026, {metalness: .85, roughness: .3});
       const t1 = new THREE.Mesh(new THREE.CylinderGeometry(10, 26, 380, 4), m); t1.position.y = 190; t1.rotation.y = Math.PI / 4; g.add(t1);
@@ -347,50 +333,15 @@ function buildLandmarks() {
 }
 let archInfo = null;
 
-// ---------- Ground rocks around the camera (sense of speed near the surface) ----------
-const ROCKS = LOW ? 160 : 320, rockCell = 90, rockSpan = Math.ceil(Math.sqrt(ROCKS));
-const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({roughness: .95, flatShading: true}), ROCKS);
-rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); rocks.frustumCulled = false; scene.add(rocks);
-const rockData = new Float32Array(ROCKS * 5); let rockCX = 1e9, rockCZ = 1e9;
-const tmpO = new THREE.Object3D(), tmpC = new THREE.Color();
-const ROCK_COL = [.08, .07, .07, .82, .9, .97, .45, .32, .62, .6, .3, .16, .4, .38, .35];
-function placeRocks(cx, cz) {
-  const ix = Math.floor(cx / rockCell), iz = Math.floor(cz / rockCell);
-  if (ix === rockCX && iz === rockCZ) return; rockCX = ix; rockCZ = iz;
-  let n = 0; const h0 = rockSpan >> 1;
-  for (let a = 0; a < rockSpan; a++) for (let b = 0; b < rockSpan; b++) {
-    if (n >= ROCKS) break;
-    const gx = ix - h0 + a, gz = iz - h0 + b, r1 = T.hash(gx * 1.7, gz * 2.3), r2 = T.hash(gx + 9.1, gz - 3.3);
-    const x = (gx + r1) * rockCell, z = (gz + r2) * rockCell, s = T.sample(x, z, SMP);
-    const ok = s.h > 2 && s.lake < .3 && s.lava < .2 && r1 > .25;
-    const size = ok ? 2 + r2 * r2 * 9 : 0;
-    const o = n * 5, kind = s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4;
-    rockData[o] = x; rockData[o + 1] = s.h; rockData[o + 2] = z; rockData[o + 3] = size; rockData[o + 4] = kind;
-    rocks.setColorAt(n, tmpC.setRGB(ROCK_COL[kind * 3], ROCK_COL[kind * 3 + 1], ROCK_COL[kind * 3 + 2])); n++;
-  }
-  if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
-}
-function updateRocks(cx, cz) {
-  if (!rocks.visible) return;
-  placeRocks(cx, cz);
-  for (let i = 0; i < ROCKS; i++) {
-    const o = i * 5, rx = rockData[o] - cx, rz = rockData[o + 2] - cz, s = rockData[o + 3];
-    const drop = (rx * rx + rz * rz) / (2 * T.R);
-    tmpO.position.set(rx, rockData[o + 1] - drop + s * .3, rz); tmpO.rotation.set(i, i * 1.3, i * .7); tmpO.scale.set(s, s * .7, s * 1.2);
-    tmpO.updateMatrix(); rocks.setMatrixAt(i, tmpO.matrix);
-  }
-  rocks.instanceMatrix.needsUpdate = true;
-}
-
 // ---------- State ----------
 let state = G.initialState();
 try { const raw = localStorage.getItem(G.STORE); if (raw) state = G.restore(raw); } catch {}
 const S = {x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
-  landed: false, scan: 0, scanId: null, low: 0, lastAlt: state.pos.y, archSide: 0, shake: 0, heat: 0, t: 0, bump: 0};
+  landed: false, scan: 0, scanId: null, low: 0, lastAlt: state.pos.y, archSide: 0, auto: null, pad: false, near: null, nearD: 1e9, drill: 0, day: .06, scanCd: 0, shake: 0, heat: 0, t: 0, bump: 0};
 const camP = new THREE.Vector3(S.x, S.y + 6, S.z + 20);
 const camOff = new THREE.Vector3(0, 6, 20);
 // invert = classic flight-stick pitch: pull (drag down) lifts the nose. Teemu's preference, so it is the default.
-let invert = true, mode = 'intro', sound = false;
+let invert = true, mode = 'intro';
 try { if (localStorage.getItem('avaruus-v04-invert') === '0') invert = false; } catch {}
 
 // ---------- Input ----------
@@ -412,7 +363,7 @@ const input = {sx: 0, sy: 0, keys: new Set()};
   b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); S.boost = true; b.classList.add('on'); });
   const bu = () => { S.boost = false; b.classList.remove('on'); };
   b.addEventListener('pointerup', bu); b.addEventListener('pointercancel', bu);
-  addEventListener('keydown', e => { input.keys.add(e.code); if (e.code === 'KeyL') toggleLog(); if (e.code === 'KeyM') toggleSound(); });
+  addEventListener('keydown', e => { input.keys.add(e.code); if (e.repeat) return; if (e.code === 'KeyL') toggleLog(); if (e.code === 'KeyM') toggleSound(); if (e.code === 'KeyQ') scan(); if (e.code === 'KeyE' && mode === 'fly') { if (panelOpen()) closeBase(); else if (!$('act').hidden) $('act').click(); } });
   addEventListener('keyup', e => input.keys.delete(e.code));
   addEventListener('blur', () => { input.keys.clear(); bu(); });
 }
@@ -427,30 +378,11 @@ function keyAxes(dt) {
   return AX;
 }
 
-// ---------- Audio (synthesised, starts on first tap) ----------
-let AC = null, eng = null, wind = null, engG = null, windG = null, windF = null, roar = null;
-function initAudio() {
-  if (AC) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  const master = AC.createGain(); master.gain.value = .5; master.connect(AC.destination);
-  eng = AC.createOscillator(); eng.type = 'sawtooth'; eng.frequency.value = 60; const ef = AC.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 380;
-  engG = AC.createGain(); engG.gain.value = 0; eng.connect(ef).connect(engG).connect(master); eng.start();
-  const buf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  wind = AC.createBufferSource(); wind.buffer = buf; wind.loop = true; windF = AC.createBiquadFilter(); windF.type = 'bandpass'; windF.Q.value = .7; windF.frequency.value = 400;
-  windG = AC.createGain(); windG.gain.value = 0; wind.connect(windF).connect(windG).connect(master); wind.start();
-  roar = AC.createGain(); roar.gain.value = 0; const rf = AC.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 220; const r2 = AC.createBufferSource(); r2.buffer = buf; r2.loop = true; r2.connect(rf).connect(roar).connect(master); r2.start();
-}
-function chime() {
-  if (!AC || !sound) return; const t = AC.currentTime;
-  [523, 659, 784, 1047].forEach((f, i) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + i * .12); g.gain.linearRampToValueAtTime(.18, t + i * .12 + .02); g.gain.exponentialRampToValueAtTime(.001, t + i * .12 + 1.2); o.connect(g).connect(AC.destination); o.start(t + i * .12); o.stop(t + i * .12 + 1.3); });
-}
-function audioStep(dens, agl) {
-  if (!AC) return; const on = sound ? 1 : 0, t = AC.currentTime;
-  engG.gain.setTargetAtTime(on * (.05 + .12 * S.thr + (S.boost ? .08 : 0)), t, .1); eng.frequency.setTargetAtTime(48 + S.thr * 60 + (S.boost ? 30 : 0), t, .2);
-  const w = Math.min(1, S.speed / 900) * dens; windG.gain.setTargetAtTime(on * (w * .35 + (agl < 60 ? .05 : 0)), t, .15); windF.frequency.setTargetAtTime(250 + S.speed * .9, t, .2);
-  roar.gain.setTargetAtTime(on * S.heat * .8, t, .1);
-}
-function toggleSound() { initAudio(); sound = !sound; if (AC && AC.state === 'suspended') AC.resume(); $('snd').textContent = sound ? 'Ääni ✓' : 'Ääni'; }
+// ---------- Audio ----------
+const chime = () => A.play('find', .7);
+function toggleSound() { A.init(); A.setOn(!A.isOn()); $('snd').textContent = A.isOn() ? 'Ääni ✓' : 'Ääni'; }
 $('snd').addEventListener('click', toggleSound);
+A.prepare();
 
 // ---------- UI ----------
 let noteT = 0;
@@ -459,12 +391,14 @@ let cardOpen = false;
 function showCard(title, text) { $('cardT').textContent = title; $('cardP').textContent = text; $('card').hidden = false; cardOpen = true; }
 function maybeFinale() { if (G.complete(state) && !state.finaleShown) { state = {...state, finaleShown: true}; persist(); showCard('Signaali', G.FINALE); return true; } return false; }
 $('cardX').addEventListener('click', () => { $('card').hidden = true; cardOpen = false; maybeFinale(); });
-function toggleLog() { if (mode !== 'fly') return; const l = $('log'); l.hidden = !l.hidden; if (!l.hidden) renderLog(); }
+function tab(n) { for (const t of ['sites', 'story']) { $('t-' + t).hidden = t !== n; $('b-' + t).classList.toggle('on', t === n); } }
+for (const t of ['sites', 'story']) $('b-' + t).addEventListener('click', () => tab(t));
+function toggleLog() { if (mode !== 'fly' || panelOpen()) return; const l = $('log'); l.hidden = !l.hidden; if (!l.hidden) renderLog(); }
 $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('click', toggleLog); $('tgt').addEventListener('click', toggleLog);
 const invLabel = () => { $('inv').textContent = invert ? 'Nokka ylös: veto alas (käänteinen)' : 'Nokka ylös: työntö ylös'; };
 $('inv').addEventListener('click', () => { invert = !invert; invLabel(); try { localStorage.setItem('avaruus-v04-invert', invert ? '1' : '0'); } catch {} });
 invLabel();
-$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, landed: false}); persist(); renderLog(); });
+$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); lists[1] = null; loadPlanet(); goalT = 0; persist(); renderLog(); });
 let resetArmed = -1e9;
 function confirmReset() { if (performance.now() - resetArmed < 4000) return true; resetArmed = performance.now(); $('reset').textContent = 'Paina uudelleen: kaikki löydöt nollataan'; setTimeout(() => $('reset').textContent = 'Aloita alusta', 4000); return false; }
 let mapBase = null;
@@ -483,7 +417,8 @@ function drawMap() {
   const P = (px, pz) => [(px / span + .5) * W, (pz / span + .5) * W];
   const tgt = G.nextTarget(state, S.x, S.z);
   x.font = 'bold 12px system-ui'; x.textAlign = 'center';
-  for (const l of G.LANDMARKS) {
+  for (const s of siteList) { const q = B.at(state.eco, s.id); if (!q) continue; const [u, v] = P(s.x, s.z), b = B.isBase(q); x.fillStyle = kcol(s.kind); x.strokeStyle = state.site === s.id ? '#fff' : '#06101a'; x.lineWidth = 2; x.beginPath(); if (b) x.rect(u - 6, v - 6, 12, 12); else { x.moveTo(u, v - 5); x.lineTo(u + 5, v); x.lineTo(u, v + 5); x.lineTo(u - 5, v); x.closePath(); } x.fill(); x.stroke(); }
+  for (const l of LM) {
     const [u, v] = P(l.x, l.z), f = G.isFound(state, l.id);
     x.fillStyle = f ? '#7affd0' : tgt && tgt.id === l.id ? '#ffd27a' : 'rgba(255,255,255,.75)';
     x.beginPath(); x.arc(u, v, l.id === 'beacon' ? 7 : 5, 0, 7); if (l.id === 'beacon') { x.strokeStyle = x.fillStyle; x.lineWidth = 2; x.stroke(); } else x.fill();
@@ -492,26 +427,201 @@ function drawMap() {
   const [u, v] = P(S.x, S.z); x.save(); x.translate(u, v); x.rotate(S.yaw * -1); x.fillStyle = '#fff';
   x.beginPath(); x.moveTo(0, -9); x.lineTo(6, 7); x.lineTo(-6, 7); x.fill(); x.restore();
 }
+function renderSites() {
+  $('planetT').textContent = T.PLANETS[state.planet].name; const box = $('sites'); box.innerHTML = '';
+  const ks = siteList.filter(s => B.known(state.eco, s.id)).sort((a, b) => (B.isBase(B.at(state.eco, b.id)) - B.isBase(B.at(state.eco, a.id))) || Math.hypot(a.x - S.x, a.z - S.z) - Math.hypot(b.x - S.x, b.z - S.z));
+  if (!ks.length) box.append(el('p', 'small', 'Ei tunnettuja esiintymiä. Lennä alle 20 kilometriin ja paina SKANNAA.'));
+  for (const s of ks) { const q = B.at(state.eco, s.id), r = el('div', 'site' + (state.site === s.id ? ' sel' : '')), i = el('i'); i.style.background = kcol(s.kind); const d = el('div'), names = ['radar', 'lab', 'pad', 'mast'].filter(m => q[m]).map(m => B.MODULES[m].name.toLowerCase());
+    d.append(el('b', '', B.isBase(q) ? B.baseName(s) : B.siteName(s)), el('p', '', G.distLabel(Math.hypot(s.x - S.x, s.z - S.z)) + (q.mine ? ' · ' + B.MINE[q.mine].rate + '/min' + (linked.has(s.id) ? ' · lennokit hakevat' : ' · siilo ' + Math.floor(q.s) + '/' + B.MINE[q.mine].cap) : ' · ei kaivosta') + (names.length ? ' · ' + names.join(', ') : '')));
+    const b = el('button', '', state.site === s.id ? 'Poista kohde' : 'Kohteeksi'); b.type = 'button'; b.onclick = () => { state = {...state, site: state.site === s.id ? null : s.id, target: null}; goalT = 0; persist(); renderLog(); }; r.append(i, d, b); box.append(r); }
+  const pl = $('planets'); pl.innerHTML = '';
+  T.PLANETS.forEach((p, i) => { const ok = B.reachable(state.eco, i), here = i === state.planet, b = el('button', ok && !here ? 'main' : '', here ? p.name + ': olet täällä' : ok ? 'Matkusta: ' + p.name : p.name + ': vaatii signaalimaston ja lämpökilven'); b.type = 'button'; b.disabled = here || !ok; b.onclick = () => travel(i); pl.append(b); });
+}
 function renderLog() {
   drawMap();
   const tgt = G.nextTarget(state, S.x, S.z);
   $('list').innerHTML = '';
-  G.LANDMARKS.forEach((l, i) => {
+  renderSites();
+  LM.forEach((l, i) => {
     const li = document.createElement('li'), f = G.isFound(state, l.id);
     li.className = (f ? 'found' : '') + (tgt && tgt.id === l.id ? ' sel' : '');
     const b = document.createElement('b'); b.textContent = (i + 1) + '. ' + (f ? l.name : '???'); li.append(b);
     const p = document.createElement('p'); p.textContent = f ? l.log : 'Vihje: ' + l.where + ' · ' + G.distLabel(Math.hypot(l.x - S.x, l.z - S.z)); li.append(p);
-    if (!f) { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = tgt && tgt.id === l.id ? 'Valittu kohteeksi' : 'Valitse kohteeksi'; bt.onclick = () => { state = G.setTarget(state, l.id); persist(); renderLog(); }; li.append(bt); }
+    if (!f) { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = tgt && tgt.id === l.id ? 'Valittu kohteeksi' : 'Valitse kohteeksi'; bt.onclick = () => { state = {...G.setTarget(state, l.id), site: null}; goalT = 0; persist(); renderLog(); }; li.append(bt); }
     $('list').append(li);
   });
   $('feats').innerHTML = '';
   for (const f of G.FEATS) { const li = document.createElement('li'); li.className = G.hasFeat(state, f.id) ? 'ok' : ''; li.textContent = (G.hasFeat(state, f.id) ? '✓ ' : '') + f.name + ': ' + f.how; $('feats').append(li); }
 }
 function earn(id) { const before = state; state = G.earn(state, id); if (state !== before) { const f = G.FEATS.find(x => x.id === id); note('Taidonnäyte: ' + f.name, 4); chime(); persist(); } }
-function persist() { state = {...state, pos: {x: S.x, y: S.y, z: S.z, yaw: S.yaw, pitch: S.pitch}}; try { localStorage.setItem(G.STORE, G.save(state)); } catch {} }
+function persist() { state.eco.at = Date.now(); state = {...state, pos: {x: S.x, y: Math.max(0, S.y), z: S.z, yaw: S.yaw, pitch: S.pitch}}; try { localStorage.setItem(G.STORE, G.save(state)); } catch {} }
+
+// ---------- Bases: view and actions ----------
+let siteList = [], linked = new Set(); const siteProps = new Map(), lists = [null, null];
+const kcol = k => B.KIND[k].col, plans = () => G.isFound(state, G.towerId(state.planet));
+const ctx = () => ({planet: state.planet, plans: plans(), last: state.planet === T.PLANETS.length - 1});
+const siteById = id => siteList.find(s => s.id === id) || null;
+const grow = [];      // modules rising out of the ground: {o, t}
+function loadPlanet() {
+  T.setPlanet(state.planet); K.setLook(state.planet); mapBase = null; grow.length = 0; S.near = S.auto = null; S.pad = false; meteor = null; if (meteorM) meteorM.visible = false;
+  LM = G.landmarksOf(state.planet); buildLandmarks(); landCols = colliders.length; siteProps.clear();
+  siteList = lists[state.planet] = B.sites(state.planet, G.landmarksOf(state.planet).filter(l => l.alt == null));
+  for (const s of siteList) s.gp = T.ground(s.x + M.SPOT.plate[0], s.z + M.SPOT.plate[1]);
+  L.setPlanet(state.planet, [...siteList.map(s => ({x: s.x, z: s.z, r: 100})), ...G.landmarksOf(state.planet).map(l => ({x: l.x, z: l.z, r: 70}))]);
+  linked = B.links(state.eco, lists); for (const s of siteList) buildSite(s); siteColliders();
+}
+const RAD = {mine: [15, 34], radar: [9, 26], lab: [15, 16], pad: [0, 0], mast: [8, 98]};
+let landCols = 0;
+function siteColliders() {
+  colliders.length = landCols;
+  for (const s of siteList) { const q = B.at(state.eco, s.id); if (!B.isBase(q)) continue;
+    for (const m in RAD) if (q[m] && RAD[m][0]) { const x = s.x + M.SPOT[m][0], z = s.z + M.SPOT[m][1], g = T.ground(x, z); colliders.push({k: 'cyl', x, z, r: RAD[m][0], y0: g - 20, y1: g + RAD[m][1]}); } }
+}
+// (Re)builds the model of one site; `fresh` is a module that should rise into place.
+function buildSite(s, fresh) {
+  dropProps(p => p.site !== s.id); siteProps.delete(s.id);
+  const q = B.at(state.eco, s.id); if (!q) return;
+  const g = place(s.x, s.z, s.h, 14000), P = props[props.length - 1]; P.site = s.id; const ticks = [];
+  const put = (name, lvl) => { const m = M.MODULE[name](lvl, s.kind, glowT), [dx, dz] = M.SPOT[name] || [0, 0]; m.g.position.set(dx, T.ground(s.x + dx, s.z + dz) - s.h, dz); g.add(m.g); if (m.tick) ticks.push(m.tick); if (name === fresh) { grow.push({o: m.g, y: m.g.position.y, t: 0}); m.g.scale.y = .01; } return m.g; };
+  if (B.isBase(q)) { for (const m of ['mine', 'radar', 'lab', 'pad', 'mast']) if (q[m]) put(m, q[m]); put('plate'); }
+  else put('ore');
+  // A thin column of light marks the place from afar.
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 900, 6, 1, true), new THREE.MeshBasicMaterial({color: kcol(s.kind), transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); col.position.set(0, 450, 0); col.visible = !B.isBase(q); g.add(col);
+  siteProps.set(s.id, {p: P, ticks, col});
+}
+function basesStep(dt) {
+  for (let i = grow.length - 1; i >= 0; i--) { const a = grow[i]; a.t = Math.min(1, a.t + dt / 3.2); const k = 1 - (1 - a.t) ** 3; a.o.scale.y = Math.max(.01, k); if (a.t >= 1) grow.splice(i, 1); }
+  let best = null, bd = 1e12; for (let i = 0; i < siteList.length; i++) { const s = siteList[i]; if (!state.eco.sites[s.id]) { if (Math.hypot(s.x - S.x, s.z - S.z) < 700 && S.y - s.h < 600) revealAt(s.x, s.z, 10); continue; } const d = (s.x - S.x) ** 2 + (s.z - S.z) ** 2; if (d < bd) { bd = d; best = s; } }
+  S.near = best; S.nearD = Math.sqrt(bd); const q = best && state.eco.sites[best.id], base = B.isBase(q);
+  U.uBase.value.set(best ? best.x : 0, best ? best.z : 0, 1 - U.uDay.value, base ? 1 : 0);
+  if (best) { const v = siteProps.get(best.id); if (v) v.col.material.opacity = .32 * Math.min(1, Math.max(0, (S.nearD - 120) / 900)); if (v && S.nearD < 9000) for (let i = 0; i < v.ticks.length; i++) v.ticks[i](S.t); }
+  S.drill = base && q.mine ? Math.max(0, 1 - Math.hypot(S.nearD, S.y - best.h) / 260) : 0;
+  if (!best) return;
+  // Cargo: any low pass over a mine picks up what it has dug.
+  const reach = B.upVal(state.eco, 'crane');
+  if (q.mine && q.s >= 5 && S.nearD < reach && S.y - best.h < reach * .7) { const n = B.collect(state.eco, best.id); if (n) { gain(best.kind, n); A.play('cargo', .7); persist(); } }
+  if (!q.mine && S.landed && S.nearD < 200) { state.eco.stock[best.kind] += B.HAND / 60 * dt; S.drill = .5; }
+}
+const gains = []; function gain(kind, n) { const e = $('gain'), d = document.createElement('div'); d.textContent = '+' + n + ' ' + B.KIND[kind].name; d.style.color = kcol(kind); e.append(d); setTimeout(() => d.remove(), 2200); }
+function revealAt(x, z, range) {
+  const f = B.reveal(state.eco, siteList, x, z, range); for (const s of f) buildSite(s); if (f.length) { persist(); goalT = 0; } return f;
+}
+const pulse = {on: false, r: 0, max: 0};
+function scan() {
+  if (mode !== 'fly' || S.scanCd > 0) return;
+  if (S.y > B.SCAN_ALT) { note('Liian korkealla. Skanneri toimii alle 20 kilometrissä.', 3); return; }
+  S.scanCd = 6; pulse.on = true; pulse.r = 0; pulse.max = B.upVal(state.eco, 'scan'); U.uPulse.value.set(S.x, S.z, 0, 1); A.play('scan', .9);
+  const f = revealAt(S.x, S.z, pulse.max), c = {}; for (const s of f) c[B.KIND[s.kind].name] = (c[B.KIND[s.kind].name] || 0) + 1;
+  note(f.length ? 'Löytyi: ' + Object.entries(c).map(([k, n]) => k.toLowerCase() + (n > 1 ? ' ×' + n : '')).join(', ') : 'Ei uusia esiintymiä ' + pulse.max / 1000 + ' km säteellä. Kokeile toisaalla.', 4);
+}
+$('scan').addEventListener('click', scan);
+
+// Autopilot: brings the ship to the landing plate, facing the base. Touching the stick cancels it.
+function autoland() { const s = S.near; if (!s) return; S.auto = {x: s.x + M.SPOT.plate[0], z: s.z + M.SPOT.plate[1], s, v: S.speed}; S.landed = false; S.boost = false; A.play('servo', .5); }
+function autoStep(dt) {
+  const a = S.auto, dx = a.x - S.x, dz = a.z - S.z, d = Math.hypot(dx, dz), base = B.isBase(B.at(state.eco, a.s.id)), floor = base ? 2.75 : 2.1;
+  const want = Math.min(420, 6 + d * .75); a.v += (want - a.v) * Math.min(1, dt * 2.2); const st = Math.min(d, a.v * dt); if (d > .01) { S.x += dx / d * st; S.z += dz / d * st; }
+  const gH = Math.max(T.ground(S.x, S.z), d > 400 ? T.ground(S.x + dx / d * 260, S.z + dz / d * 260) : 0), y = gH + floor + (d < 3 ? 0 : Math.min(260, 7 + d * .22)), k = d < 3 ? 1.5 : 1.8;
+  const oy = S.y; S.y += (y - S.y) * Math.min(1, dt * k); S.y = Math.max(S.y, T.ground(S.x, S.z) + floor); S.speed = Math.hypot(st, S.y - oy) / Math.max(dt, 1e-4);
+  const ty = d > 90 ? Math.atan2(-dx, -dz) : 0; let e = (ty - S.yaw) % (Math.PI * 2); if (e > Math.PI) e -= Math.PI * 2; if (e < -Math.PI) e += Math.PI * 2;
+  S.yaw += Math.max(-1.6 * dt, Math.min(1.6 * dt, e * dt * 2.5)); S.bank += (Math.max(-.6, Math.min(.6, e)) * .6 - S.bank) * Math.min(1, dt * 3); S.pitch += ((d < 200 ? .05 : -.06) - S.pitch) * Math.min(1, dt * 2);
+  S.heat = 0;
+  if (d < 3 && Math.abs(e) < .06 && S.y - gH < floor + .12) { S.auto = null; S.pad = base; touchdown(); }
+}
+function touchdown() { S.landed = true; S.thr = 0; S.speed = 0; S.landYaw = S.yaw; A.play('thud', .8); A.play('servo', .4, .8, .25); S.shake = .35; $('warn').hidden = true; earn('land'); persist(); if (S.near && S.nearD < 260 && !B.isBase(B.at(state.eco, S.near.id))) note('Käsin louhinta käynnissä. Rakenna kaivos, niin työ jatkuu ilman sinua.', 4); }
+function takeoff() { if (!S.landed) return; S.landed = false; S.pad = false; S.pitch = .3; S.thr = .45; S.y += 4; A.play('servo', .4, 1.15); }
+
+// Falling meteors: a short-lived bonus somewhere near.
+let meteor = null, meteorT = 70; let meteorM = null;
+function meteorStep(dt) {
+  if (!meteor) { meteorT -= dt; if (meteorT > 0 || S.y > 9000 || S.landed) return;
+    meteorT = 150 + Math.random() * 90; const a = S.yaw + (Math.random() - .5) * 1.6, d = 5000 + Math.random() * 3500, x = S.x - Math.sin(a) * d, z = S.z - Math.cos(a) * d; if (T.height(x, z) < 5) { meteorT = 15; return; }
+    meteor = {x, z, y: T.ground(x, z), t: 0, kind: B.KINDS[Math.floor(Math.random() * 4)], n: 40 + Math.floor(Math.random() * 5) * 10};
+    if (!meteorM) { meteorM = new THREE.Group(); const c = o => new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); const h = c(0xffe0b0); h.scale.set(150, 150, 1); meteorM.add(h); for (let i = 1; i < 14; i++) { const s = c(0xff7a30); s.scale.setScalar(130 - i * 7); s.material.opacity = .8 - i * .055; s.position.set(i * 62, i * 80, i * 24); meteorM.add(s); } scene.add(meteorM); }
+    note('Meteori putoaa! Lennä paikalle ja nappaa malmi.', 4); }
+  const m = meteor; m.t += dt; const fall = Math.max(0, 1 - m.t / 6); meteorM.visible = true;
+  const c = T.curve(m.x + fall * 5400 - camP.x, m.z + fall * 2100 - camP.z, m.y + 12 + fall * 7000, CUR); meteorM.position.set(c[0], c[1], c[2]); meteorM.scale.setScalar(fall > 0 ? 1.3 : .35 + .05 * Math.sin(m.t * 5));
+  if (fall === 0 && !m.hit) { m.hit = true; const d = Math.hypot(m.x - S.x, m.z - S.z); A.play('thud', Math.max(.15, 1 - d / 9000), .6, Math.min(3, d / 1500)); if (d < 3000) S.shake = .5; }
+  if (m.hit && Math.hypot(m.x - S.x, m.z - S.z) < 350 && S.y - m.y < 350) { state.eco.stock[m.kind] += m.n; gain(m.kind, m.n); A.play('cargo', .8); note('Meteorimalmi talteen.', 2); endMeteor(); persist(); }
+  else if (m.t > 100) endMeteor();
+}
+function endMeteor() { meteor = null; if (meteorM) meteorM.visible = false; }
+
+// What the marker points at. Recomputed twice a second into one object.
+const GOAL = {on: false, x: 0, y: 0, z: 0, name: '', col: '', lm: null, obj: null}; let goalT = 0;
+function setGoal(x, y, z, name, col, lm = null) { GOAL.on = true; GOAL.x = x; GOAL.y = y; GOAL.z = z; GOAL.name = name; GOAL.col = col; GOAL.lm = lm; }
+function goalStep(dt) {
+  goalT -= dt; if (goalT > 0) return; goalT = .5; const o = GOAL.obj = B.objective(state.eco, ctx()); GOAL.on = false;
+  const toLm = l => setGoal(l.x, G.markerY(l, T.ground(l.x, l.z)), l.z, G.isFound(state, l.id) ? l.name : 'Tuntematon merkki', '#ffd27a', l);
+  const toSite = s => { const q = B.at(state.eco, s.id); setGoal(s.x, s.h + 30, s.z, B.isBase(q) ? B.baseName(s) : B.siteName(s), kcol(s.kind)); };
+  if (meteor && meteor.hit) return setGoal(meteor.x, meteor.y + 20, meteor.z, 'Meteori: ' + B.KIND[meteor.kind].name.toLowerCase(), '#ff9a52');
+  const sel = state.site && siteById(state.site); if (sel && B.known(state.eco, sel.id)) return toSite(sel);
+  if (state.target) { const l = G.nextTarget(state, S.x, S.z); if (l) return toLm(l); }
+  const near = f => { let b = null, d = 1e12; for (const s of siteList) { const q = state.eco.sites[s.id]; if (!q || !f(s, q)) continue; const e = Math.hypot(s.x - S.x, s.z - S.z); if (e < d) { d = e; b = s; } } return b; };
+  if (o.id === 'mine') { const s = near((s, q) => !q.mine && s.kind === 'metalli') || near((s, q) => !q.mine); if (s) return toSite(s); }
+  if (o.id === 'kinds') { const mined = new Set(siteList.filter(s => state.eco.sites[s.id] && state.eco.sites[s.id].mine).map(s => s.kind)); const s = near((s, q) => !q.mine && !mined.has(s.kind)); if (s) return toSite(s);
+    // Nothing known of the missing kind: point at the biome that has it.
+    const k = B.KINDS.find(k => !mined.has(k)), home = {metalli: 'canyon', vesi: 'ice', kide: 'crystal', energia: 'geyser'}[k], b = T.BIOME[home]; return setGoal(b[0], T.ground(b[0], b[1]) + 300, b[1], 'Etsi täältä: ' + B.KIND[k].name.toLowerCase(), kcol(k)); }
+  if (o.id === 'tower') return toLm(G.landmark(G.towerId(state.planet)));
+  if (['lab', 'pad', 'mast'].includes(o.id)) { const s = near((s, q) => q.mine > 0); if (s) return toSite(s); }
+  if (o.id === 'shield') { const s = near((s, q) => q.lab > 0); if (s) return toSite(s); }
+  const l = G.nextTarget(state, S.x, S.z); if (l) toLm(l);
+}
+
+const cap0 = n => n >= 10000 ? Math.floor(n / 1000) + 'k' : String(Math.floor(n)), txt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+const chips = {}; for (const k of B.KINDS) { const d = document.createElement('div'); d.innerHTML = '<i></i><b>0</b><small></small>'; d.querySelector('i').style.background = kcol(k); d.querySelector('small').textContent = B.KIND[k].name; $('res').append(d); chips[k] = d.querySelector('b'); }
+let act1 = '', act2 = '';
+function actionsHud() {
+  for (const k of B.KINDS) txt(chips[k], cap0(state.eco.stock[k]));
+  txt($('goal'), GOAL.obj ? GOAL.obj.text : '');
+  let a = '', b = ''; const n = S.near;
+  if (S.auto) a = 'stop'; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land';
+  const la = a === 'land' ? 'Laskeudu: ' + B.KIND[n.kind].name.toLowerCase() : a;
+  if (la !== act1) { act1 = la; const e = $('act'); e.hidden = !a; e.dataset.a = a; e.textContent = a === 'stop' ? 'Keskeytä lasku' : a === 'build' ? 'Rakenna' : la; e.classList.toggle('main', a === 'build' || a === 'land'); }
+  if (b !== act2) { act2 = b; $('act2').hidden = !b; }
+  txt($('scan'), S.scanCd > 0 ? String(Math.ceil(S.scanCd)) : 'SKANNAA'); $('scan').classList.toggle('cd', S.scanCd > 0);
+}
+$('act').addEventListener('click', e => { const a = e.currentTarget.dataset.a; if (a === 'land') autoland(); else if (a === 'stop') S.auto = null; else if (a === 'build') openBase(); });
+$('act2').addEventListener('click', takeoff);
+
+// Building panel
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const costRow = cost => { const d = el('div', 'cost'); for (const k in cost) { const c = el('span', state.eco.stock[k] >= cost[k] ? '' : 'no'); const i = el('i'); i.style.background = kcol(k); c.append(i, B.KIND[k].name + ' ' + cost[k]); d.append(c); } return d; };
+let panelSite = null; const panelOpen = () => !$('base').hidden;
+function openBase() { panelSite = S.near; if (!panelSite) return; $('base').hidden = false; renderBase(); }
+function closeBase() { $('base').hidden = true; panelSite = null; }
+$('basex').addEventListener('click', closeBase);
+function renderBase() {
+  const s = panelSite, q = B.at(state.eco, s.id), base = B.isBase(q), box = $('mods'); $('baseT').textContent = base ? B.baseName(s) : B.siteName(s); box.innerHTML = '';
+  $('baseP').textContent = q.mine ? 'Tuotanto ' + B.MINE[q.mine].rate + '/min' + (linked.has(s.id) ? ', lennokit vievät varastoon' : ' · siilossa ' + Math.floor(q.s) + '/' + B.MINE[q.mine].cap) : 'Koskematon esiintymä. Kaivos perustaa tukikohdan.';
+  for (const m in B.MODULES) {
+    const D = B.MODULES[m], lvl = q[m], cost = B.nextCost(state.eco, s.id, m), why = B.blocked(state.eco, s.id, m, ctx()); if (m !== 'mine' && !q.mine) continue;
+    const r = el('div', 'mod' + (lvl ? ' has' : '')), h = el('div', 'mh'); h.append(el('b', '', D.name + (m === 'mine' && lvl ? ' ' + lvl : '')), el('p', '', m === 'mine' && lvl && cost ? 'Seuraava taso: ' + B.MINE[lvl + 1].rate + '/min, siilo ' + B.MINE[lvl + 1].cap : D.what)); r.append(h);
+    if (cost && why !== 'Masto on jo rakennettu') { r.append(costRow(cost)); const b = el('button', why ? '' : 'main', why || (lvl ? 'Paranna' : 'Rakenna')); b.type = 'button'; b.disabled = !!why; b.onclick = () => doBuild(s, m); r.append(b); } else r.append(el('small', 'ok', lvl ? 'Valmis' : why));
+    box.append(r);
+  }
+  if (q.lab) { box.append(el('h2', '', 'Aluksen parannukset')); for (const k in B.UPGRADES) { const D = B.UPGRADES[k], n = state.eco.up[k], c = B.upCost(state.eco, k), r = el('div', 'mod'), h = el('div', 'mh'); h.append(el('b', '', D.name), el('p', '', D.what + ': ' + D.unit(D.val[n]) + (c ? ' → ' + D.unit(D.val[n + 1]) : ''))); r.append(h); if (c) { const ok = B.canPay(state.eco, c), b = el('button', ok ? 'main' : '', ok ? 'Paranna' : 'Raaka-aineet eivät riitä'); b.type = 'button'; b.disabled = !ok; b.onclick = () => { if (B.upgrade(state.eco, k)) { A.play('clang', .5, 1.3); A.play('servo', .5); persist(); goalT = 0; renderBase(); } }; r.append(costRow(c), b); } else r.append(el('small', 'ok', 'Valmis')); box.append(r); } }
+}
+function doBuild(s, m) {
+  if (!B.build(state.eco, s.id, m, ctx())) return; linked = B.links(state.eco, lists); buildSite(s, m); siteColliders(); goalT = 0;
+  if (state.site === s.id) state = {...state, site: null};
+  // The plate now stands under a ship that landed on bare ground.
+  if (Math.hypot(S.x - s.x - M.SPOT.plate[0], S.z - s.z - M.SPOT.plate[1]) < 9) S.pad = true;
+  for (let i = 0; i < 5; i++) A.play('clang', .55 - i * .05, .8 + ((i * 7) % 5) * .13, i * .55 + .1); A.play('servo', .5, .7); S.shake = .3;
+  if (m === 'radar') { const f = revealAt(s.x, s.z, B.RADAR_RANGE); note('Tutka paljasti ' + f.length + ' uutta esiintymää.', 4); }
+  else if (m === 'mast') setTimeout(() => showCard(state.planet ? 'Vastaus taivaalta' : 'Reitti Louhelle', state.planet ? G.FINALE2 : 'Masto lukittuu tornin signaaliin. Louhen kaasukehä on kuuma, joten alus tarvitsee lämpökilven. Matka alkaa Kartta-näkymästä.'), 3600);
+  else note(B.MODULES[m].name + ' valmistuu.', 3);
+  persist(); closeBase();
+}
+function travel(i) {
+  if (!B.reachable(state.eco, i) || i === state.planet) return; $('log').hidden = true; $('jumpT').textContent = T.PLANETS[i].name; $('jump').hidden = false; A.play('scan', 1, .6); A.play('find', .7, .8, .3);
+  setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, auto: null}); camOff.set(0, 6, 24); loadPlanet(); persist(); goalT = 0; setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
+}
+function catchUp() { const e = state.eco, before = B.KINDS.map(k => e.stock[k]), sec = B.offline(e, Date.now(), linked); e.at = Date.now(); if (sec < 60) return; const got = B.KINDS.map((k, i) => [k, Math.floor(e.stock[k] - before[i])]).filter(g => g[1] > 0); if (got.length) note('Poissa ollessasi lennokit toivat: ' + got.map(([k, n]) => B.KIND[k].name.toLowerCase() + ' ' + n).join(', ') + '.', 7); }
 
 // ---------- Flight ----------
 // Scratch objects reused every frame (no allocations in the game loop).
+const INFO = {agl: 0, inside: null};
 const CUR = [0, 0, 0, 0, 0, 0], SMP = {}, AX = {sx: 0, sy: 0, boost: false};
 const fwd = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 function collide() {
@@ -526,20 +636,24 @@ function collide() {
     }
   }
 }
-function bump() { if (S.bump > 0) return; S.bump = .6; S.speed *= .55; S.shake = .8; note('Kolahdus! Alus kesti.', 2); }
+function bump() { if (S.bump > 0) return; S.bump = .6; S.speed *= .55; S.shake = .8; A.play('thud', .9, 1.1); A.play('clang', .4, .7); note('Kolahdus! Alus kesti.', 2); }
 
+let LM = [];
 function fly(dt) {
   const {sx, sy, boost} = keyAxes(dt);
   const gH = T.ground(S.x, S.z); let agl = S.y - gH;
-  if (S.landed) {
-    S.speed = 0; S.y += (gH + 2.4 - S.y) * Math.min(1, dt * 3); S.pitch *= .9; S.bank *= .9;
+  const eng = B.upVal(state.eco, 'engine');
+  if (S.auto && Math.hypot(sx, sy) > .5) S.auto = null;
+  if (S.auto) { autoStep(dt); agl = S.y - T.ground(S.x, S.z); }
+  else if (S.landed) {
+    S.speed = 0; S.heat = 0; S.y += (gH + (S.pad ? 2.75 : 2.1) - S.y) * Math.min(1, dt * 3); S.pitch *= .9; S.bank *= .9;
     S.yaw -= sx * .6 * dt;
-    if (S.thr > .05 || sy < -.5 && !invert || sy > .5 && invert) { S.landed = false; S.pitch = .3; S.y = gH + 6; note('Nousu.', 1.5); }
+    if (S.thr > .05 || sy < -.5 && !invert || sy > .5 && invert) takeoff();
   } else {
-    const vmax = G.maxSpeed(Math.max(S.y, 0), boost), target = S.thr * vmax;
+    const vmax = G.maxSpeed(Math.max(S.y, 0), boost, eng), target = S.thr * vmax;
     if (S.speed < target) S.speed = Math.min(target, S.speed + (60 + vmax * .45) * dt);
     else S.speed = Math.max(target, S.speed - (S.speed > vmax ? Math.max(90, S.speed * .05) : Math.max(220, S.speed * .3)) * dt);
-    S.heat += (G.heating(S.y, S.speed, S.pitch, boost) - S.heat) * Math.min(1, dt * 3);
+    S.heat += (G.heating(S.y, S.speed, S.pitch, boost, eng) - S.heat) * Math.min(1, dt * 3);
     const auth = S.y > 30000 ? .75 : 1;
     const py = invert ? -sy : sy;
     S.yaw -= sx * 1.15 * auth * dt * (1 - .3 * Math.abs(S.pitch));
@@ -558,7 +672,7 @@ function fly(dt) {
     const g2 = T.ground(S.x, S.z);
     if (S.y < g2 + 3) { S.y = g2 + 3; if (S.speed > 90) { S.pitch = Math.max(S.pitch, .2); bump(); } }
     agl = S.y - g2;
-    if (S.thr === 0 && agl < 40 && S.speed < 70) { S.landed = true; note('Laskeuduit. Kaasu ylös, niin lähdet.', 3); earn('land'); persist(); }
+    if (S.thr === 0 && agl < 40 && S.speed < 70) { S.pad = false; touchdown(); }
     collide();
   }
   S.bump = Math.max(0, S.bump - dt);
@@ -575,29 +689,32 @@ function fly(dt) {
     S.archSide = Math.abs(lx) < 400 && Math.abs(lz) < 300 ? side : 0;
   }
   // Scanning
-  const tgt = G.nextTarget(state, S.x, S.z);
   let inside = null;
-  for (const l of G.LANDMARKS) if (!G.isFound(state, l.id) && G.inScanRange(l, S.x, S.y, S.z, T.ground(l.x, l.z))) { inside = l; break; }
+  for (const l of LM) if (!G.isFound(state, l.id) && G.inScanRange(l, S.x, S.y, S.z, T.ground(l.x, l.z))) { inside = l; break; }
   if (inside && S.scanId !== inside.id) { S.scanId = inside.id; S.scan = 0; }
   S.scan = G.scanStep(S.scan, !!inside, dt);
   if (S.scan >= 1 && inside) {
     state = G.discover(state, inside.id); S.scan = 0; S.scanId = null; chime(); persist();
-    showCard(inside.name, inside.log);
+    const kd = B.KINDS[LM.indexOf(inside) % 4]; state.eco.stock[kd] += 40; gain(kd, 40); goalT = 0;
+    showCard(inside.name, inside.log + (inside.id === G.towerId(state.planet) ? ' Löysit signaalimaston piirustukset.' : ''));
   }
-  return {agl, tgt, inside};
+  if (S.scanCd > 0) S.scanCd = Math.max(0, S.scanCd - dt);
+  if (pulse.on) { pulse.r += dt * Math.max(1500, pulse.r * 1.6); const k = pulse.r / pulse.max; if (k >= 1) { pulse.on = false; U.uPulse.value.w = 0; } else { U.uPulse.value.z = pulse.r; U.uPulse.value.w = Math.min(1, (1 - k) * 1.6); } }
+  B.tick(state.eco, dt, linked); basesStep(dt); meteorStep(dt); goalStep(dt);
+  INFO.agl = agl; INFO.inside = inside; return INFO;
 }
 
 // ---------- Camera and HUD ----------
 const proj = new THREE.Vector3();
 function updateCamera(dt) {
   fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
-  const dist = 24 + Math.min(S.speed, 3000) * .005;
+  const land = S.landed || S.auto && Math.hypot(S.auto.x - S.x, S.auto.z - S.z) < 160, dist = land ? 46 : 33 + Math.min(S.speed, 3000) * .005;
   // Lag only the offset from the ship, so the camera keeps up at orbital speeds.
-  v3.copy(fwd).multiplyScalar(-dist); v3.y += 6.5;
-  camOff.lerp(v3, 1 - Math.exp(-dt * 7)); camP.set(S.x, S.y, S.z).add(camOff);
+  v3.copy(fwd).multiplyScalar(-dist); v3.y += land ? 15 : 8.5;
+  camOff.lerp(v3, 1 - Math.exp(-dt * (land ? 1.6 : 7))); camP.set(S.x, S.y, S.z).add(camOff);
   const gc = T.ground(camP.x, camP.z); if (camP.y < gc + 2) camP.y = gc + 2;
   cam.position.set(0, camP.y, 0);
-  v4.set(S.x - camP.x, S.y, S.z - camP.z).addScaledVector(fwd, 30);
+  v4.set(S.x - camP.x, S.y, S.z - camP.z).addScaledVector(fwd, land ? 24 : 30);
   cam.lookAt(v4);
   if (S.shake > 0) { cam.rotation.z += (Math.random() - .5) * S.shake * .03; cam.rotation.x += (Math.random() - .5) * S.shake * .02; S.shake = Math.max(0, S.shake - dt * 1.5); }
   if (S.heat > .05) { cam.rotation.z += (Math.random() - .5) * S.heat * .012; }
@@ -608,7 +725,7 @@ function updateCamera(dt) {
   ship.rotation.set(0, 0, 0); ship.rotateY(S.yaw); ship.rotateX(S.pitch); ship.rotateZ(S.bank);
   const sg = T.ground(S.x, S.z), sa = S.y - sg;
   shadow.visible = sa < 80; if (shadow.visible) { shadow.position.set(S.x - camP.x, sg + .4, S.z - camP.z); const k = 14 + sa * .3; shadow.scale.set(k, k * 1.2, 1); shadow.rotation.z = S.yaw; shadow.material.opacity = .55 * (1 - sa / 80); }
-  glare.position.copy(cam.position).addScaledVector(SUN, 60000); glare.material.opacity = .25 + .45 * Math.exp(-Math.max(camP.y, 0) / 20000);
+  glare.position.copy(cam.position).addScaledVector(SUN, 60000); glare.material.opacity = Math.min(1, Math.max(0, SUN.y * 8 + .6)) * (.25 + .45 * Math.exp(-Math.max(camP.y, 0) / 20000));
   // Near plane follows the altitude so depth precision holds from the ground to orbit.
   const near = Math.min(6, Math.max(.8, (camP.y - gc) * .004));
   if (Math.abs(cam.near - near) / near > .1) { cam.near = near; cam.updateProjectionMatrix(); }
@@ -617,30 +734,27 @@ function placeProps() {
   for (const p of props) {
     const c = T.curve(p.x - camP.x, p.z - camP.z, p.y, CUR);
     p.g.position.set(c[0], c[1], c[2]);
-    const th = c[3]; p.g.visible = th < .5;
+    const th = c[3]; p.g.visible = th < .5 && Math.abs(p.x - camP.x) < p.far && Math.abs(p.z - camP.z) < p.far;
     if (th > 1e-6) { v3.set(c[5], 0, -c[4]).normalize(); p.g.quaternion.setFromAxisAngle(v3, th); } else p.g.quaternion.identity();
   }
 }
 function hud(info) {
-  const {agl, tgt, inside} = info;
-  $('spd').textContent = S.speed < 1000 ? Math.round(S.speed) : (S.speed / 1000).toFixed(1) + 'k';
-  const a = S.y > 9999 ? (S.y / 1000).toFixed(S.y > 99999 ? 0 : 1) : Math.round(Math.max(0, agl));
-  $('alt').textContent = a; $('altU').textContent = S.y > 9999 ? 'km kork.' : 'm maasta';
-  $('cnt').textContent = state.found.length + '/' + G.LANDMARKS.length;
+  const {agl, inside} = info; actionsHud();
+  txt($('spd'), S.speed < 1000 ? String(Math.round(S.speed)) : (S.speed / 1000).toFixed(1) + 'k');
+  txt($('alt'), String(S.y > 9999 ? (S.y / 1000).toFixed(S.y > 99999 ? 0 : 1) : Math.round(Math.max(0, agl)))); txt($('altU'), S.y > 9999 ? 'km kork.' : 'm maasta');
   $('thrFill').style.height = (S.thr * 100) + '%';
-  const m = $('mark');
-  const l = inside || tgt;
-  if (!l) { $('tgtName').textContent = 'Kaikki löydetty'; $('tgtInfo').textContent = 'Lennä vapaasti'; m.hidden = true; return; }
-  const d = Math.hypot(l.x - S.x, l.z - S.z), my = G.markerY(l, T.ground(l.x, l.z));
+  const m = $('mark'), l = inside || (GOAL.on ? GOAL : null);
+  if (!l) { txt($('tgtName'), 'Vapaa lento'); txt($('tgtInfo'), 'Avaa kartta'); m.hidden = true; return; }
+  const d = Math.hypot(l.x - S.x, l.z - S.z), my = inside ? G.markerY(l, T.ground(l.x, l.z)) : GOAL.y, color = inside ? '#7affd0' : GOAL.col;
   const brg = G.bearing(S.x, S.z, l.x, l.z), rel = ((brg + S.yaw * 180 / Math.PI) % 360 + 540) % 360 - 180;
-  $('tgtName').textContent = '◆ ' + (inside ? 'Tallennetaan… ' + Math.round(S.scan * 100) + ' %' : G.isFound(state, l.id) ? l.name : 'Tuntematon merkki');
-  $('tgtInfo').textContent = G.distLabel(d) + ' · ' + (Math.abs(rel) < 8 ? 'suoraan edessä' : (rel > 0 ? 'oikealla ' : 'vasemmalla ') + Math.round(Math.abs(rel)) + '°');
+  txt($('tgtName'), inside ? 'Tallennetaan ' + Math.round(S.scan * 100) + ' %' : GOAL.name);
+  txt($('tgtInfo'), G.distLabel(d) + ' · ' + (Math.abs(rel) < 8 ? 'suoraan edessä' : (rel > 0 ? 'oikealla ' : 'vasemmalla ') + Math.round(Math.abs(rel)) + '°'));
   const c = T.curve(l.x - camP.x, l.z - camP.z, my, CUR);
   proj.set(c[0], c[1], c[2]).project(cam);
   const W = innerWidth, H = innerHeight; let x = (proj.x * .5 + .5) * W, y = (-proj.y * .5 + .5) * H;
-  const behind = proj.z > 1, off = behind || x < 20 || x > W - 20 || y < 70 || y > H - 20;
-  if (off) { let dx = x - W / 2, dy = y - H / 2; if (behind) { dx = -dx; dy = -dy; } const s = Math.min((W / 2 - 26) / Math.abs(dx || 1), (H / 2 - 80) / Math.abs(dy || 1)); x = W / 2 + dx * s; y = H / 2 + dy * s; }
-  m.hidden = false; m.style.transform = `translate(${x}px,${y}px)`;
+  const behind = proj.z > 1, off = behind || x < 20 || x > W - 20 || y < 130 || y > H - 20;
+  if (off) { let dx = x - W / 2, dy = y - H / 2; if (behind) { dx = -dx; dy = -dy; } const s = Math.min((W / 2 - 26) / Math.abs(dx || 1), (H / 2 - 135) / Math.abs(dy || 1)); x = W / 2 + dx * s; y = H / 2 + dy * s; }
+  m.hidden = !inside && d < 150; $('ring').style.borderColor = color; $('mtxt').style.color = color; m.style.transform = `translate(${x}px,${y}px)`;
   $('ring').className = (off ? 'edge' : '') + (inside ? ' scan' : '');
   $('ring').style.background = inside ? `conic-gradient(rgba(122,255,208,.45) ${S.scan * 360}deg,transparent 0)` : '';
   $('mtxt').textContent = G.distLabel(Math.hypot(d, S.y - my));
@@ -652,6 +766,7 @@ function adapt(dt) {
   ftSum += dt; ftN++; qT += dt; if (qT < 2) return;
   const avg = ftSum / ftN; ftSum = ftN = qT = 0;
   if (avg > 1 / 40 && pr > .6) { pr = Math.max(.6, pr - .15); renderer.setPixelRatio(pr); resize(); }
+  else if (avg > 1 / 40) { L.trim(); if (clouds[1]) clouds[1].visible = false; }
   else if (avg < 1 / 57 && pr < MAX_PR) { pr = Math.min(MAX_PR, pr + .1); renderer.setPixelRatio(pr); resize(); }
   if (SHOW_FPS) { $('fps').hidden = false; $('fps').textContent = Math.round(1 / avg) + ' FPS · ' + pr.toFixed(2) + 'x'; }
   window.__v04.fps = Math.round(1 / avg);
@@ -660,49 +775,60 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect
 addEventListener('resize', resize); resize();
 
 // ---------- Loop ----------
-let last = 0, saveT = 0, info = {agl: 0, tgt: null, inside: null};
+let last = 0, saveT = 0, info = INFO;
 function frame(now) {
   const raw = Math.min(.1, (now - last) / 1000 || 0), dt = Math.min(raw, 1 / 20); last = now;
-  if (mode === 'fly' && !cardOpen && $('log').hidden) { S.t += dt; info = fly(dt); saveT += dt; if (saveT > 5) { saveT = 0; persist(); } }
+  if (mode === 'fly' && !cardOpen && $('log').hidden && !panelOpen() && $('jump').hidden) { S.t += dt; info = fly(dt); saveT += dt; if (saveT > 5) { saveT = 0; persist(); } }
   step(dt);
   hud(info);
   if (noteT > 0) { noteT -= dt; if (noteT <= 0) $('note').style.opacity = 0; }
+  adapt(raw || dt);          // before drawing: resizing clears the canvas, which showed as a black frame
   renderer.render(scene, cam);
-  adapt(raw || dt);
   requestAnimationFrame(frame);
 }
+// Day and night: about ten minutes of light and four of dusk, aurora and lamplight.
+function sunStep(dt) {
+  S.day = (S.day + dt / 840) % 1; const w = S.day * Math.PI * 2, y = .27 + .50 * Math.sin(w), az = -.61 + .75 * Math.sin(w + 1.3);
+  SUN.set(-Math.sin(az), 0, -Math.cos(az)).multiplyScalar(Math.sqrt(1 - Math.min(.8, y * y))); SUN.y = y; SUN.normalize();
+  const k = Math.min(1, Math.max(0, (SUN.y + .16) / .34)), day = k * k * (3 - 2 * k), dusk = Math.min(1, Math.max(0, SUN.y / .35)); U.uDay.value = day;
+  sunL.position.copy(SUN).multiplyScalar(100); sunL.intensity = 1.5 * Math.min(1, Math.max(0, (SUN.y + .05) / .15)); sunL.color.setRGB(1, .55 + .4 * dusk, .28 + .55 * dusk);
+  hemi.intensity = .24 + .55 * day; moon.intensity = .75 * (1 - day); baseMats.solid.envMapIntensity = .16 + .8 * day;
+}
 function step(dt) {
+  sunStep(mode === 'fly' ? dt : 0);
   updateCamera(dt);
   U.uCam.value.set(camP.x, camP.z); U.uCamY.value = camP.y; U.uTime.value = S.t;
   updateLevels(camP.x, camP.z, camP.y);
   sky.position.copy(cam.position);
   placeProps();
-  rocks.visible = camP.y - T.ground(camP.x, camP.z) < 3000; updateRocks(camP.x, camP.z);
+  L.update(camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), S.t, S.yaw);
   for (const f of anim) f(S.t);
   const thrV = S.landed ? 0 : Math.max(.15, S.thr) * (S.boost ? 1.6 : 1);
-  for (let i = 0; i < flames.length; i++) { const f = flames[i]; if (i % 2 === 0) { f.scale.set(1, 1.5 + thrV * 5 + Math.random() * .4, 1); f.position.z = 4.5 + (1.5 + thrV * 5) / 2; } else f.material.opacity = .35 + thrV * .4; }
+  for (let i = 0; i < flames.length; i++) { const f = flames[i]; if (i % 2 === 0) { f.scale.set(1, 1.5 + thrV * 5 + Math.random() * .4, 1); f.position.z = 4.5 + (1.5 + thrV * 5) / 2; } else f.material.opacity = S.landed ? 0 : .35 + thrV * .4; f.visible = !S.landed; }
+  shipM.userData.gear.visible = S.landed || !!S.auto && Math.hypot(S.auto.x - S.x, S.auto.z - S.z) < 500;
   plasma.material.opacity = S.heat * .55 * (.8 + Math.random() * .2);
   $('heat').style.opacity = (S.heat * .9).toFixed(2);
   const dens = Math.exp(-Math.max(camP.y, 0) / 6000);
   const fk = Math.max(.05, Math.exp(-Math.max(camP.y, 0) / 9000));
-  scene.fog.color.setRGB(.62 * fk, .76 * fk, .80 * fk); scene.fog.density = dens / 30000;
+  { const h = K.LOOK[state.planet].hor, dk = fk * (.07 + .93 * U.uDay.value); scene.fog.color.setRGB(h[0] * 1.05 * dk, h[1] * dk, h[2] * dk); } scene.fog.density = dens / 30000;
   // Inside a cloud: white-out overlay
   const inCloud = Math.abs(camP.y - T.CLOUD - 190) < 260 ? T.cloud(camP.x, camP.z, S.t) * (1 - Math.abs(camP.y - T.CLOUD - 190) / 260) : 0;
   $('fog').style.opacity = Math.min(.92, inCloud * 1.3).toFixed(2);
-  audioStep(dens, info.agl);
+  A.step(dt, S.auto ? .45 : S.thr, S.boost || input.keys.has('Space'), S.speed, dens, info.agl, S.heat, S.landed, S.drill);
 }
 
 // ---------- Start ----------
-buildLandmarks();
-$('go').textContent = state.found.length || state.feats.length ? 'Jatka retkeä' : 'Aloita';
+L.create(THREE, U, scene, LOW); if (state.planet) { T.setPlanet(0); lists[0] = B.sites(0, G.landmarksOf(0).filter(l => l.alt == null)); } loadPlanet();
+$('go').textContent = state.found.length || state.feats.length || Object.keys(state.eco.sites).length ? 'Jatka retkeä' : 'Aloita';
 $('load').textContent = '';
 $('go').addEventListener('click', () => {
-  document.body.classList.remove('intro'); mode = 'fly'; initAudio(); if (!sound) toggleSound();
+  document.body.classList.remove('intro'); mode = 'fly'; if (!A.isOn()) toggleSound();
+  catchUp(); goalT = 0;
   if (maybeFinale()) {}
-  else if (S.y > 60000 && !state.found.length) note('Kiertoradalla. Paina nokka alas ja laskeudu pilvien läpi. Kultainen merkki näyttää suunnan.', 7);
-  else note('Retki jatkuu.', 2);
+  else if (S.y > 60000 && !state.found.length) note('Kiertoradalla. Lennä alas pilvien läpi ja skannaa maasto. Merkki näyttää suunnan.', 6);
+  else if (!Object.keys(state.eco.sites).length) note('Skannaa maasto ja perusta ensimmäinen tukikohta.', 5);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); });
-window.__v04 = {S, G, T, get state() { return state; }, set state(v) { state = v; }, renderer, cam, levels, step, fly, hud, fps: 0, get pr() { return pr; },
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); else if (!document.hidden && mode === 'fly') catchUp(); A.suspend(document.hidden); });
+window.__v04 = {S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, step, fly, hud, fps: 0, get pr() { return pr; },
   start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, yaw, pitch}); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
 requestAnimationFrame(frame);

@@ -1,15 +1,25 @@
-# Avaruusseikkailu 0.4 · Löytöretki
+# Avaruusseikkailu 0.4 · Tukikohdat
 
-An exploration game with no combat. You start in orbit around planet Ilmatar, fly down through the
-clouds and atmosphere to the surface without a loading screen, and look for eight landmarks left by
-the lost Kuura expedition. Each find opens a log entry, and the last one closes the story.
+Explore and build, no combat. You start in orbit around planet Ilmatar, fly down through the clouds to
+the surface without a loading screen, scan for deposits and grow them into bases. The lost Kuura
+expedition's landmarks tell the story and hold the plans of the signal mast, which opens the next planet, Louhi.
 
-- `terrain.mjs`: the planet's height function written twice, in JS (collision, placing objects) and in GLSL (drawing). Keep the two in step.
-- `game.mjs`: pure rules: landmarks, scanning, feats, speed limits, save (`avaruus-v04`).
-- `app.mjs`: three.js r128 (vendored). A camera-centred clipmap of 12 grid levels is bent onto the sphere in the vertex shader. Sky, atmosphere haze, cloud layers, sun, gas giant and stars are shaders. Landmarks, ship and rocks are meshes.
+Loop: SKANNAA reveals deposits (metal, water, crystal, energy) → Laskeudu (autopilot) → build a mine → fly low over
+it to pick up the cargo → radar, laboratory (ship upgrades), cargo field (drones fetch from mines within 22 km) →
+find the tower → signal mast + heat shield → Louhi. Production goes on for up to 4 h while the game is closed.
+Digging by hand while landed on an unbuilt deposit means the player can never run out of options. Meteors give a short-lived bonus.
+
+- `terrain.mjs`: height function written twice, in JS (collision, placing objects) and in GLSL (drawing). Keep the two in step. `PLANETS` holds each planet's biome centres and noise offset; `setPlanet()` switches both twins (GLSL via the `UNI` uniforms).
+- `bases.mjs`: pure rules: deposits, prices, production, drones, upgrades, objectives, packing the save. All balance numbers are here.
+- `game.mjs`: pure rules: landmarks, scanning, feats, speed limits, save (`avaruus-v04`, old saves load with default bases).
+- `sky.mjs`: shared shader code (sky, haze, light, tone mapping) and the colours of each planet (`LOOK`).
+- `life.mjs`: trees, crystals, stones, grass, drifting bells and glider flocks, instanced on wrapped grids around the camera.
+- `models.mjs`: the ship and base buildings, merged to one solid and one glowing mesh each.
+- `audio.mjs`: every sound is rendered from small physical models into buffers at load (no samples, no bare oscillators), then mixed by throttle, air density, speed and height.
+- `app.mjs`: three.js r128 (vendored), clipmap of 12 grid levels bent onto the sphere, flight, autopilot, UI.
 - Tests: `tests/v04.test.mjs` (`npm test`). Test page: `node scripts/bundle-v04.mjs out.html`.
 - GPU and CPU terrain agree: `node scripts/check-v04-gpu.cjs` (4096 points, worst 3.6 cm on SwiftShader).
-- Debug hook `window.__v04` (`start()`, `setPos(x,y,z,yaw,pitch)`, `fly(dt)`, `S`, `state`). `?fps` shows the frame rate, `?quality=low|high` forces the level.
+- Debug hook `window.__v04` (`scan()`, `autoland()`, `travel(1)`, `start()`, `setPos(x,y,z,yaw,pitch)`, `fly(dt)`, `S`, `state`). `?fps` shows the frame rate, `?quality=low|high` forces the level.
 
-Controls: left thumb steers, right slider is the throttle, TEHO boosts. Throttle to zero near the ground lands.
-Desktop: arrows/WASD, R/F throttle, space boost, L log, M sound.
+Controls: left thumb steers, right slider is the throttle, TEHO boosts. SKANNAA scans, the button in the middle lands, builds or takes off. Throttle to zero near the ground also lands. Pitch is inverted by default (switch in Kartta).
+Desktop: arrows/WASD, R/F throttle, space boost, Q scan, E land/build, L map, M sound.

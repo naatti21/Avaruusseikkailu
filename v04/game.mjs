@@ -1,6 +1,8 @@
 // Avaruusseikkailu 0.4 "Löytöretki": pure rules (no DOM, no three.js).
-// Exploration of planet Ilmatar: find landmarks, read the lost expedition's log, try small feats.
-import {BIOME, TOWER} from './terrain.mjs';
+// Two planets: find landmarks, read the lost expedition's log, try small feats. Bases are in bases.mjs.
+import {PLANETS} from './terrain.mjs';
+import * as B from './bases.mjs';
+const BIOME = PLANETS[0].biome, TOWER = PLANETS[0].tower, LB = PLANETS[1].biome, LT = PLANETS[1].tower;
 
 export const SCHEMA = 1;
 export const STORE = 'avaruus-v04';
@@ -26,8 +28,20 @@ export const LANDMARKS = [
    log: 'Tulivuoren kraatterissa kuohuu laava. Lämpö peittää sykkeen hetkeksi. Kuuran lentäjä kirjoitti: "Laava valuu merta kohti kuin se tietäisi minne."'},
   {id: 'tower', name: 'Saaren torni', where: 'Meren saarella idässä', x: TOWER[0], z: TOWER[1], r: 900,
    log: 'Torni on tummaa metallia ja kaikki merkit osoittavat tänne. Sen huipulta lähtee signaali taivaalle. Kuuran miehistö ei kadonnut: he lähtivät tornin kutsun mukana.'},
+  // Planet 1, Louhi. `build` names the landmark model to reuse.
+  {id: 'l-camp', planet: 1, build: 'lander', name: 'Kuuran toinen leiri', where: 'Punaisen niityn keskellä', x: LB.geyser[0] + 1800, z: LB.geyser[1] - 2600, r: 600,
+   log: 'Laskeutuja on ehjä ja sen akut ladattu. Pöydällä on viesti: "Torni toi meidät tänne. Emme eksyneet. Meitä odotettiin."'},
+  {id: 'l-glass', planet: 1, build: 'crystal', name: 'Laulava kristallisto', where: 'Lounaan kristallilaakso', x: LB.crystal[0], z: LB.crystal[1], r: 900,
+   log: 'Kristallit soivat, kun kaasujättiläinen nousee. Kuuran geologi merkitsi sävelet muistiin: ne ovat tähtikartta.'},
+  {id: 'l-forge', planet: 1, build: 'volcano', name: 'Louhen ahjo', where: 'Koillisen tuliseutu', x: LB.volcano[0], z: LB.volcano[1], r: 1400,
+   log: 'Kraatterin reunalla on koneita, jotka eivät ole Kuuran. Ne ovat vanhoja ja lämpimiä. Joku käyttää laavaa yhä.'},
+  {id: 'l-tower', planet: 1, build: 'tower', name: 'Louhen torni', where: 'Saarella lännessä', x: LT[0], z: LT[1], r: 900,
+   log: 'Sama musta metalli, sama vihreä valo. Tornin juurella on Kuuran miehistön nimet ja tyhjä rivi. Rivi on sinua varten.'},
 ];
-export const FINALE = 'Kaikki kahdeksan merkkiä on löydetty. Tornin signaali kertoo koordinaatit seuraavaan maailmaan. Retkikunnan tarina jatkuu.';
+export const landmarksOf = planet => LANDMARKS.filter(l => (l.planet || 0) === planet);
+export const towerId = planet => planet ? 'l-tower' : 'tower';
+export const FINALE = 'Kaikki kahdeksan merkkiä on löydetty. Tornin signaali kertoo koordinaatit seuraavaan maailmaan. Rakenna signaalimasto, niin reitti Louhelle aukeaa.';
+export const FINALE2 = 'Louhen masto syttyy, ja taivaalta vastataan. Kuuran miehistö on elossa, yhden hypyn päässä. Kaksi maailmaa on nyt sinun tukikohtiesi varassa.';
 
 export const FEATS = [
   {id: 'land', name: 'Ensiaskeleet', how: 'Laskeudu pinnalle: kaasu nollaan lähellä maata.'},
@@ -39,7 +53,7 @@ export const FEATS = [
 ];
 
 export function initialState() {
-  return {schema: SCHEMA, found: [], feats: [], pos: {...START}, target: null, landed: false, finaleShown: false};
+  return {schema: SCHEMA, found: [], feats: [], pos: {...START}, target: null, landed: false, finaleShown: false, planet: 0, site: null, eco: B.fresh()};
 }
 export const landmark = id => LANDMARKS.find(l => l.id === id);
 export const isFound = (s, id) => s.found.includes(id);
@@ -54,7 +68,7 @@ export function earn(s, id) {
   if (!FEATS.some(f => f.id === id) || hasFeat(s, id)) return s;
   return {...s, feats: [...s.feats, id]};
 }
-export const complete = s => s.found.length === LANDMARKS.length;
+export const complete = s => LANDMARKS.every(l => l.planet || s.found.includes(l.id));   // the first planet's story
 export function setTarget(s, id) { return landmark(id) && !isFound(s, id) ? {...s, target: id} : s; }
 
 // Ground height of a landmark is supplied by the caller (terrain is not a rule).
@@ -62,9 +76,9 @@ export function markerY(l, groundH) { return l.alt != null ? l.alt : Math.max(gr
 
 // The landmark the HUD points at: the chosen one, else the nearest unfound.
 export function nextTarget(s, x, z) {
-  if (s.target && !isFound(s, s.target)) return landmark(s.target);
+  if (s.target && !isFound(s, s.target) && (landmark(s.target).planet || 0) === (s.planet || 0)) return landmark(s.target);
   let best = null, bd = Infinity;
-  for (const l of LANDMARKS) { if (isFound(s, l.id)) continue; const d = Math.hypot(l.x - x, l.z - z); if (d < bd) { bd = d; best = l; } }
+  for (const l of LANDMARKS) { if ((l.planet || 0) !== (s.planet || 0) || isFound(s, l.id)) continue; const d = Math.hypot(l.x - x, l.z - z); if (d < bd) { bd = d; best = l; } }
   return best;
 }
 // Scanning: progress (0..1) grows while inside the radius and drains slowly outside.
@@ -77,18 +91,18 @@ export function inScanRange(l, x, y, z, groundH) {
 }
 
 // Flight speed limits grow with altitude so orbit is reachable in about half a minute.
-export function maxSpeed(alt, boost) {
+export function maxSpeed(alt, boost, engine = 1) {
   const t = Math.min(1, Math.max(0, (alt - 6000) / 54000)), k = t * t * (3 - 2 * t);
-  return (420 + 4080 * k) * (boost ? 2.2 : 1);
+  return (420 + 4080 * k) * (boost ? 2.2 : 1) * engine;
 }
 
 // Keeps a point inside the flight area (the same rule is used in flight and when loading).
 export function inWorld(x, z) { const d = Math.hypot(x, z); return d > WORLD ? [x * WORLD / d, z * WORLD / d] : [x, z]; }
 
 // Re-entry heating: only while diving into the atmosphere faster than its local speed limit.
-export function heating(alt, speed, pitch, boost) {
+export function heating(alt, speed, pitch, boost, engine = 1) {
   if (alt > 70000 || alt < 9000 || pitch > -.08) return 0;
-  return Math.min(1, Math.max(0, (speed - maxSpeed(alt, boost) * 1.05) / 700));
+  return Math.min(1, Math.max(0, (speed - maxSpeed(alt, boost, engine) * 1.05) / 700));
 }
 
 // Feat trackers that need memory between frames.
@@ -100,7 +114,7 @@ export function bearing(fromX, fromZ, toX, toZ) {   // 0 = north (−z), clockwi
 }
 export function distLabel(m) { return m >= 10000 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'; }
 
-export function save(s) { return JSON.stringify({schema: SCHEMA, found: s.found, feats: s.feats, pos: s.pos, target: s.target, finaleShown: !!s.finaleShown}); }
+export function save(s, now = Date.now()) { return JSON.stringify({schema: SCHEMA, found: s.found, feats: s.feats, pos: s.pos, target: s.target, finaleShown: !!s.finaleShown, planet: s.planet || 0, site: s.site || null, eco: B.pack(s.eco || B.fresh(), now)}); }
 export function restore(raw) {
   try {
     const d = JSON.parse(raw); if (!d || d.schema !== SCHEMA) return initialState();
@@ -110,6 +124,8 @@ export function restore(raw) {
     const p = d.pos || {}, num = (v, lo, hi, def) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
     const [cx, cz] = inWorld(num(p.x, -1e9, 1e9, START.x), num(p.z, -1e9, 1e9, START.z));
     const pos = {x: cx, y: num(p.y, 0, 150000, START.y), z: cz, yaw: num(p.yaw, -1e3, 1e3, 0), pitch: num(p.pitch, -1.5, 1.5, 0)};
-    return {...initialState(), found, feats, pos, finaleShown: d.finaleShown === true && found.length === LANDMARKS.length, target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
+    // Saves from before the bases have no planet, site or eco: they get the defaults.
+    const eco = B.unpack(d.eco), planet = d.planet === 1 && B.reachable(eco, 1) ? 1 : 0;
+    return {...initialState(), found, feats, pos, planet, eco, site: typeof d.site === 'string' && B.known(eco, d.site) ? d.site : null, finaleShown: d.finaleShown === true && complete({found}), target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
   } catch { return initialState(); }
 }

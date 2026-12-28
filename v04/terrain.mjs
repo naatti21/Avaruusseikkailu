@@ -3,14 +3,25 @@
 // and the GLSL uses the same constants, hash and octave order.
 export const R = 300000;            // planet radius in metres
 export const CLOUD = 5200;          // cloud layer altitude
-export const BIOME = {
-  ice:     [-22000, -14000],
-  crystal: [ 20000, -22000],
-  canyon:  [ 26000,  14000],
-  volcano: [-24000,  29000],
-  geyser:  [  3000,  -3000],
-};
-export const TOWER = [58000, -10000];
+// The planets share the height function: each has its own biome centres, tower island and noise offset.
+export const PLANETS = [
+  {id: 'ilmatar', name: 'Ilmatar', off: [0, 0], tower: [58000, -10000],
+   biome: {ice: [-22000, -14000], crystal: [20000, -22000], canyon: [26000, 14000], volcano: [-24000, 29000], geyser: [3000, -3000]}},
+  {id: 'louhi', name: 'Louhi', off: [204800, 122880], tower: [-57000, 14000],
+   biome: {ice: [24000, 21000], crystal: [-21000, 19000], canyon: [-23000, -17000], volcano: [21000, -20000], geyser: [-2000, 4000]}},
+];
+// The current planet's values. setPlanet() copies into these same arrays, so holders stay valid.
+export const BIOME = Object.fromEntries(Object.entries(PLANETS[0].biome).map(([k, v]) => [k, [...v]]));
+export const TOWER = [...PLANETS[0].tower];
+const OFF = [0, 0];
+// Uniforms for every shader that includes GLSL; setPlanet() updates the values in place.
+export const UNI = {uBio: {value: new Array(10).fill(0)}, uTower: {value: [0, 0]}, uOff: {value: [0, 0]}};
+export function setPlanet(i) {
+  const p = PLANETS[i]; let n = 0;
+  for (const k of ['ice', 'crystal', 'canyon', 'volcano', 'geyser']) { BIOME[k][0] = p.biome[k][0]; BIOME[k][1] = p.biome[k][1]; UNI.uBio.value[n++] = p.biome[k][0]; UNI.uBio.value[n++] = p.biome[k][1]; }
+  for (let a = 0; a < 2; a++) { TOWER[a] = UNI.uTower.value[a] = p.tower[a]; OFF[a] = UNI.uOff.value[a] = p.off[a]; }
+}
+setPlanet(0);
 const SIG2 = 15000 * 15000;
 
 const fract = x => x - Math.floor(x);
@@ -47,38 +58,39 @@ const g = (x, y, c) => { const dx = x - c[0], dy = y - c[1]; return Math.exp(-(d
 
 // Full terrain sample: height (can be below sea level 0) plus the masks the shader colours with.
 export function sample(x, y, out = {}) {
-  const n1 = fbm(x / 5000, y / 5000, 6);
-  const cst = Math.hypot(x, y) + fbm(x / 9000 + 3.7, y / 9000 + 1.1, 4) * 9000;
+  const X = x + OFF[0], Y = y + OFF[1];
+  const n1 = fbm(X / 5000, Y / 5000, 6);
+  const cst = Math.hypot(x, y) + fbm(X / 9000 + 3.7, Y / 9000 + 1.1, 4) * 9000;
   const land = 1 - smooth(42000, 52000, cst);
   const tx = x - TOWER[0], ty = y - TOWER[1];
-  const isl = smooth(.25, .6, fbm(x / 7000 + 40, y / 7000 + 40, 3)) + Math.exp(-(tx * tx + ty * ty) / (2600 * 2600)) * 1.2;
+  const isl = smooth(.25, .6, fbm(X / 7000 + 40, Y / 7000 + 40, 3)) + Math.exp(-(tx * tx + ty * ty) / (2600 * 2600)) * 1.2;
   let wi = g(x, y, BIOME.ice), wc = g(x, y, BIOME.crystal), wk = g(x, y, BIOME.canyon), wv = g(x, y, BIOME.volcano), wg = g(x, y, BIOME.geyser) * .8, wp = .12;
   const tot = wi + wc + wk + wv + wg + wp; wi /= tot; wc /= tot; wk /= tot; wv /= tot; wg /= tot; wp /= tot;
   let h = wp * (120 + 160 * n1) + wg * (40 + 60 * n1), lake = 0, lava = 0;
   if (wi > .0005) {
-    const r = rdg(x / 4000 + 5, y / 4000 + 2, 4), k = Math.max(r - .45, 0);
+    const r = rdg(X / 4000 + 5, Y / 4000 + 2, 4), k = Math.max(r - .45, 0);
     let hi = 100 + 120 * n1 + 5200 * k * k;
     const lx = x - BIOME.ice[0], ly = y - BIOME.ice[1];
     lake = 1 - smooth(2600, 4200, Math.hypot(lx, ly) + n1 * 900);
     hi = mix(hi, 25, lake); h += wi * hi;
   }
-  if (wc > .0005) { const r = rdg(x / 6000 + 1, y / 6000 + 8, 5); h += wc * (140 + 1300 * r * r * r + 60 * n1); }
+  if (wc > .0005) { const r = rdg(X / 6000 + 1, Y / 6000 + 8, 5); h += wc * (140 + 1300 * r * r * r + 60 * n1); }
   if (wk > .0005) {
-    const m = smooth(-.08, .08, fbm(x / 3200 + 4, y / 3200 + 9, 4)); let hk = mix(60 + 30 * n1, 520 + 60 * n1, m);
-    const riv = 1 - smooth(.015, .07, Math.abs(fbm(x / 8000 + 7, y / 8000 + 3, 3)));
+    const m = smooth(-.08, .08, fbm(X / 3200 + 4, Y / 3200 + 9, 4)); let hk = mix(60 + 30 * n1, 520 + 60 * n1, m);
+    const riv = 1 - smooth(.015, .07, Math.abs(fbm(X / 8000 + 7, Y / 8000 + 3, 3)));
     hk = mix(hk, 25, riv * .95); h += wk * hk;
   }
   if (wv > .0005) {
     const vx = x - BIOME.volcano[0], vy = y - BIOME.volcano[1], r = Math.hypot(vx, vy), q = r / 900;
     let hv = 90 + 140 * n1 + 1800 * Math.exp(-r / 4000) - 900 * Math.exp(-q * q * q * q);
-    const ln = Math.abs(fbm(x / 2600 + 13, y / 2600 + 7, 3));
+    const ln = Math.abs(fbm(X / 2600 + 13, Y / 2600 + 7, 3));
     const flow = (1 - smooth(.006, .02, ln)) * smooth(12000, 2500, r) * smooth(800, 1600, r);
     hv -= flow * 30;
     lava = Math.max(flow, smooth(700, 450, r)) * smooth(.2, .5, wv);
     h += wv * hv;
   }
   const sea = -650 + 260 * n1 + isl * 1100;
-  h = mix(sea, h, land) + fbm(x / 350 + 9, y / 350 + 4, 3) * 10 * land;
+  h = mix(sea, h, land) + fbm(X / 350 + 9, Y / 350 + 4, 3) * 10 * land;
   out.h = h; out.lake = lake; out.lava = lava; out.land = land; out.wi = wi; out.wc = wc; out.wk = wk; out.wv = wv; out.wg = wg;
   return out;
 }
@@ -94,12 +106,13 @@ export function cloud(x, y, t) {
 const f = v => { const s = String(v); return s.includes('.') || s.includes('e') ? s : s + '.'; };
 export const GLSL = `
 const float PR=${f(R)};
-const vec2 B_ICE=vec2(${f(BIOME.ice[0])},${f(BIOME.ice[1])});
-const vec2 B_CRY=vec2(${f(BIOME.crystal[0])},${f(BIOME.crystal[1])});
-const vec2 B_CAN=vec2(${f(BIOME.canyon[0])},${f(BIOME.canyon[1])});
-const vec2 B_VOL=vec2(${f(BIOME.volcano[0])},${f(BIOME.volcano[1])});
-const vec2 B_GEY=vec2(${f(BIOME.geyser[0])},${f(BIOME.geyser[1])});
-const vec2 TOWERP=vec2(${f(TOWER[0])},${f(TOWER[1])});
+uniform vec2 uBio[5];uniform vec2 uTower,uOff;
+#define B_ICE uBio[0]
+#define B_CRY uBio[1]
+#define B_CAN uBio[2]
+#define B_VOL uBio[3]
+#define B_GEY uBio[4]
+#define TOWERP uTower
 float hash(vec2 p){p=mod(p,1024.);vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float vn(vec2 p){vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y)*2.-1.;}
@@ -109,26 +122,27 @@ float rdg(vec2 p,int o){float s=0.,a=.5;for(int i=0;i<8;i++){if(i>=o)break;float
 float gw(vec2 p,vec2 c){vec2 d=p-c;return exp(-dot(d,d)/${f(SIG2)});}
 // w = (ice, crystal, canyon, volcano), m = (lake, lava, land, geyser)
 float terrain(vec2 p,out vec4 w,out vec4 m){
- float n1=fbm(p/5000.,6);
- float cst=length(p)+fbm(p/9000.+vec2(3.7,1.1),4)*9000.;
+ vec2 q0=p+uOff;
+ float n1=fbm(q0/5000.,6);
+ float cst=length(p)+fbm(q0/9000.+vec2(3.7,1.1),4)*9000.;
  float land=1.-smoothstep(42000.,52000.,cst);
  vec2 tp=p-TOWERP;
- float isl=smoothstep(.25,.6,fbm(p/7000.+vec2(40.,40.),3))+exp(-dot(tp,tp)/(2600.*2600.))*1.2;
+ float isl=smoothstep(.25,.6,fbm(q0/7000.+vec2(40.,40.),3))+exp(-dot(tp,tp)/(2600.*2600.))*1.2;
  float wi=gw(p,B_ICE),wc=gw(p,B_CRY),wk=gw(p,B_CAN),wv=gw(p,B_VOL),wg=gw(p,B_GEY)*.8,wp=.12;
  float tot=wi+wc+wk+wv+wg+wp;wi/=tot;wc/=tot;wk/=tot;wv/=tot;wg/=tot;wp/=tot;
  float h=wp*(120.+160.*n1)+wg*(40.+60.*n1),lake=0.,lava=0.;
- if(wi>.0005){float r=rdg(p/4000.+vec2(5.,2.),4),k=max(r-.45,0.);float hi=100.+120.*n1+5200.*k*k;
+ if(wi>.0005){float r=rdg(q0/4000.+vec2(5.,2.),4),k=max(r-.45,0.);float hi=100.+120.*n1+5200.*k*k;
   lake=1.-smoothstep(2600.,4200.,length(p-B_ICE)+n1*900.);hi=mix(hi,25.,lake);h+=wi*hi;}
- if(wc>.0005){float r=rdg(p/6000.+vec2(1.,8.),5);h+=wc*(140.+1300.*r*r*r+60.*n1);}
- if(wk>.0005){float mm=smoothstep(-.08,.08,fbm(p/3200.+vec2(4.,9.),4));float hk=mix(60.+30.*n1,520.+60.*n1,mm);
-  float riv=1.-smoothstep(.015,.07,abs(fbm(p/8000.+vec2(7.,3.),3)));hk=mix(hk,25.,riv*.95);h+=wk*hk;}
+ if(wc>.0005){float r=rdg(q0/6000.+vec2(1.,8.),5);h+=wc*(140.+1300.*r*r*r+60.*n1);}
+ if(wk>.0005){float mm=smoothstep(-.08,.08,fbm(q0/3200.+vec2(4.,9.),4));float hk=mix(60.+30.*n1,520.+60.*n1,mm);
+  float riv=1.-smoothstep(.015,.07,abs(fbm(q0/8000.+vec2(7.,3.),3)));hk=mix(hk,25.,riv*.95);h+=wk*hk;}
  if(wv>.0005){vec2 vd=p-B_VOL;float r=length(vd),q=r/900.;
   float hv=90.+140.*n1+1800.*exp(-r/4000.)-900.*exp(-q*q*q*q);
-  float ln=abs(fbm(p/2600.+vec2(13.,7.),3));
+  float ln=abs(fbm(q0/2600.+vec2(13.,7.),3));
   float flow=(1.-smoothstep(.006,.02,ln))*smoothstep(12000.,2500.,r)*smoothstep(800.,1600.,r);
   hv-=flow*30.;lava=max(flow,smoothstep(700.,450.,r))*smoothstep(.2,.5,wv);h+=wv*hv;}
  float sea=-650.+260.*n1+isl*1100.;
- h=mix(sea,h,land)+fbm(p/350.+vec2(9.,4.),3)*10.*land;
+ h=mix(sea,h,land)+fbm(q0/350.+vec2(9.,4.),3)*10.*land;
  w=vec4(wi,wc,wk,wv);m=vec4(lake,lava,land,wg);
  return h;}
 float terrainH(vec2 p){vec4 a,b;return terrain(p,a,b);}

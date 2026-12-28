@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as G from '../v04/game.mjs';
 import * as T from '../v04/terrain.mjs';
+import * as B from '../v04/bases.mjs';
+import {RENDER} from '../v04/audio.mjs';
 
 test('terrain: deterministic, land and sea both present, biomes have their character', () => {
   assert.equal(T.height(1234.5, -987.25), T.height(1234.5, -987.25));
@@ -24,12 +26,14 @@ test('curve: camera point stays put, far points drop below the horizon', () => {
   const far = T.curve(100000, 0, 0); assert.ok(far[1] < -16000 && far[0] < 100000);
 });
 test('every landmark sits on land or in orbit and is reachable', () => {
-  assert.equal(G.LANDMARKS.length, 8);
+  assert.equal(G.landmarksOf(0).length, 8); assert.equal(G.landmarksOf(1).length, 4);
   for (const l of G.LANDMARKS) {
+    T.setPlanet(l.planet || 0);
     if (l.alt) assert.ok(l.alt > 50000, l.id); else assert.ok(T.height(l.x, l.z) > 0, l.id + ' on land');
     assert.ok(Math.hypot(l.x, l.z) < 70000, l.id + ' within reach');
     assert.ok(l.log.length > 40 && l.where.length > 5);
   }
+  T.setPlanet(0);
 });
 test('discover, target and completion', () => {
   let s = G.initialState();
@@ -97,4 +101,49 @@ test('finale: remembered once shown, shown again after loading if it was never s
   assert.equal(G.restore(G.save(s)).finaleShown, false, 'all found but finale not seen yet');
   assert.equal(G.restore(G.save({...s, finaleShown: true})).finaleShown, true);
   assert.equal(G.restore(JSON.stringify({schema: 1, found: ['ice'], finaleShown: true})).finaleShown, false);
+});
+
+const rich = () => { const e = B.fresh(); for (const k of B.KINDS) e.stock[k] = 1e5; return e; };
+const listOf = p => { T.setPlanet(p); const l = B.sites(p, G.landmarksOf(p).filter(x => x.alt == null)); T.setPlanet(0); return l; };
+test('deposits: 16 per planet, on dry flat ground, apart from each other and from landmarks', () => {
+  for (const p of [0, 1]) {
+    const l = listOf(p); assert.equal(l.length, 16); T.setPlanet(p);
+    for (const s of l) { assert.ok(T.sample(s.x, s.z).lava < .02 && s.h > 10 && s.rough < 6, s.id); for (const o of l) if (o !== s) assert.ok(Math.hypot(o.x - s.x, o.z - s.z) > 2500); for (const m of G.landmarksOf(p)) if (m.alt == null) assert.ok(Math.hypot(m.x - s.x, m.z - s.z) >= 1500); }
+    T.setPlanet(0); for (const k of B.KINDS) assert.equal(l.filter(s => s.kind === k).length, 4);
+  }
+});
+test('building: order, price, levels and the mast plans', () => {
+  const l = listOf(0), e = B.fresh(); B.reveal(e, l, l[0].x, l[0].z, 10); assert.deepEqual(Object.keys(e.sites), ['0:0']);
+  assert.ok(!B.build(e, '0:0', 'radar'), 'needs a mine first'); assert.ok(!B.build(e, '0:1', 'mine'), 'unknown deposit');
+  assert.ok(B.build(e, '0:0', 'mine')); assert.equal(e.stock.metalli, 30); assert.ok(!B.build(e, '0:0', 'mine'), 'second level needs water');
+  const r = rich(); B.reveal(r, l, 0, 0, 1e6); for (let i = 0; i < 3; i++) assert.ok(B.build(r, '0:0', 'mine')); assert.ok(!B.build(r, '0:0', 'mine'), 'three levels');
+  assert.ok(!B.build(r, '0:0', 'mast', {plans: false})); assert.ok(B.build(r, '0:0', 'mast', {plans: true}));
+  B.build(r, '0:1', 'mine'); assert.ok(!B.build(r, '0:1', 'mast', {plans: true}), 'one mast per planet');
+  assert.ok(!B.reachable(r, 1)); assert.ok(B.upgrade(r, 'shield')); assert.ok(!B.upgrade(r, 'shield')); assert.ok(B.reachable(r, 1));
+});
+test('production: silo cap, pick-up, drones and time away', () => {
+  const l = listOf(0), e = rich(); B.reveal(e, l, 0, 0, 1e6); B.build(e, '0:0', 'mine'); B.build(e, '0:3', 'mine'); const none = new Set();
+  B.tick(e, 60, none); assert.ok(Math.abs(e.sites['0:0'].s - 20) < 1e-9); B.tick(e, 3600, none); assert.equal(e.sites['0:0'].s, 100);
+  const m = e.stock.metalli; assert.equal(B.collect(e, '0:0'), 100); assert.equal(e.stock.metalli, m + 100); assert.equal(B.collect(e, '0:0'), 0);
+  B.build(e, '0:0', 'pad'); const k = B.links(e, [l]); assert.ok(k.has('0:0') && k.has('0:3')); const en = e.stock.energia; B.tick(e, 60, k); assert.ok(e.stock.energia >= en + 20);
+  e.at = 1000; assert.equal(B.offline(e, 1000 + 3600e3 * 50, k), B.OFFLINE); e.at = 5000; assert.equal(B.offline(e, 1000, k), 0, 'clock moved back');
+});
+test('the first deposit is always affordable, and digging by hand prevents a dead end', () => {
+  assert.ok(B.canPay(B.fresh(), B.MODULES.mine.cost[0])); assert.ok(B.HAND > 0);
+  const l = listOf(0); assert.ok(l.some(s => s.kind === 'metalli' && Math.hypot(s.x - 1500, s.z - 9000) < 5000), 'metal on the way in');
+});
+test('objective walks from the first scan to the next planet', () => {
+  const l = listOf(0), e = rich(), c = {planet: 0, plans: false, last: false}, ids = [], step = () => ids.push(B.objective(e, c).id);
+  step(); B.reveal(e, l, 0, 0, 1e6); step(); B.build(e, '0:0', 'mine'); step(); for (const i of [1, 2, 3]) B.build(e, '0:' + i, 'mine'); step(); B.build(e, '0:0', 'lab'); step(); B.build(e, '0:0', 'pad'); step(); c.plans = true; step(); B.build(e, '0:0', 'mast', c); step(); B.upgrade(e, 'shield'); step();
+  assert.deepEqual(ids, ['scan', 'mine', 'kinds', 'lab', 'pad', 'tower', 'mast', 'shield', 'travel']);
+});
+test('save: bases survive, old saves get defaults, broken values are bounded', () => {
+  const l = listOf(0), s = G.initialState(); B.reveal(s.eco, l, l[0].x, l[0].z, 10); B.build(s.eco, '0:0', 'mine'); s.eco.sites['0:0'].s = 12.5; s.site = '0:0';
+  const r = G.restore(G.save(s, 777)); assert.deepEqual(r.eco.sites['0:0'], s.eco.sites['0:0']); assert.equal(r.eco.stock.metalli, 30); assert.equal(r.eco.at, 777); assert.equal(r.site, '0:0');
+  const old = G.restore(JSON.stringify({schema: 1, found: ['ice'], feats: ['land'], pos: {x: 1, y: 2, z: 3}})); assert.deepEqual(old.found, ['ice']); assert.equal(old.planet, 0); assert.deepEqual(old.eco.stock, B.fresh().stock);
+  const bad = G.restore(JSON.stringify({schema: 1, planet: 1, eco: {stock: {metalli: -5, vesi: 'x'}, up: {scan: 99}, sites: {'0:0': {mine: 9, s: 1e9}, '0:1': {radar: 1}, '9:9': {mine: 1}}}}));
+  assert.equal(bad.planet, 0, 'planet 1 not reachable'); assert.equal(bad.eco.stock.metalli, 0); assert.equal(bad.eco.up.scan, 3); assert.equal(bad.eco.sites['0:0'].mine, 3); assert.equal(bad.eco.sites['0:0'].s, 450); assert.equal(bad.eco.sites['0:1'].radar, 0); assert.ok(!bad.eco.sites['9:9']);
+});
+test('sound buffers: finite, no clipping, no direct offset, loops close without a click', () => {
+  const sr = 8000; for (const k in RENDER) { const d = RENDER[k](sr); let sum = 0, pk = 0; for (const v of d) { assert.ok(Number.isFinite(v), k); sum += v; pk = Math.max(pk, Math.abs(v)); } assert.ok(pk > .3 && pk <= 1, k + ' peak ' + pk); assert.ok(Math.abs(sum / d.length) < .02, k + ' offset'); }
 });

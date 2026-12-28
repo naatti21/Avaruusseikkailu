@@ -1,0 +1,120 @@
+// Plants, stones and animals. Instances sit on a wrapped grid of cells around the camera: moving only
+// rewrites the cells that came into range (at most `budget` a frame), the rest is done in the vertex shader.
+import * as T from './terrain.mjs';
+import {SKY, LOOK} from './sky.mjs';
+
+const VS = (o) => `precision highp float;attribute vec4 iP,iC;attribute vec3 color;varying vec3 vN,vC,vV;varying float vL,vG;
+` + SKY + `
+void main(){vec2 rel=iP.xz-uCam;float d=length(rel);float s=iP.w*(1.-smoothstep(${(o.range * .78).toFixed(1)},${o.range.toFixed(1)},d));
+ vec3 p=position;float cr=cos(iC.w),sr=sin(iC.w);
+ ${o.float ? 'float ph=uTime*.9+iC.w*7.;float pu=sin(ph)*.5+.5;p.xz*=p.y>-.05?1.+.12*pu:1.;p.y*=p.y<0.?1.+.10*sin(ph+p.y*2.):1.-.10*pu;p.xz+=vec2(sin(uTime*.7+p.y*1.6+iC.w),cos(uTime*.6+p.y*1.3))*.10*max(-p.y,0.);' : `float sw=${o.sway || '0.'}*max(p.y,0.);p.xz+=vec2(sin(uTime*1.3+iP.x*.05),cos(uTime*1.1+iP.z*.04))*sw;`}
+ p=vec3(p.x*cr-p.z*sr,p.y,p.x*sr+p.z*cr)*s;vN=vec3(normal.x*cr-normal.z*sr,normal.y,normal.x*sr+normal.z*cr);
+ vec3 w=vec3(rel.x,iP.y-d*d/(2.*PR),rel.y)+p;${o.float ? 'w.y+=sin(uTime*.35+iC.w*3.)*18.;' : ''}
+ vV=w-vec3(0.,uCamY,0.);vL=length(vV);vG=color.g;vC=mix(vec3(.16,.12,.10),iC.rgb,color.r)*(color.b);
+ gl_Position=s<=0.?vec4(0.,0.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.);}`;
+const FS = (o) => `precision highp float;varying vec3 vN,vC,vV;varying float vL,vG;
+` + SKY + `
+void main(){vec3 N=normalize(vN);vec3 vd=vV/vL;if(dot(N,vd)>0.)N=-N;
+ vec3 c=vC*light(N,1.)+vC*vG*mix(2.2,.35,uDay);
+ ${o.gloss ? 'c+=fogCol(reflect(vd,N),0.)*.35*pow(1.-max(dot(-vd,N),0.),2.)+vec3(1.,.9,.7)*pow(max(dot(reflect(vd,N),uSun),0.),40.)*uDay;' : ''}
+ ${o.soft ? 'c+=vC*max(dot(vd,uSun),0.)*.8*uDay;' : ''}
+ float rim=pow(1.-max(dot(-vd,N),0.),2.);${o.float ? 'c=vC*(.25+.5*uDay)+vC*rim*2.2;' : ''}
+ c=mix(c,fogCol(vd,uCamY),haze(uCamY,uCamY+vV.y,vL));gl_FragColor=vec4(tm(c),${o.float ? '.30+.6*rim' : '1.'});}`;
+
+// Geometry builder: parts with colour (r = tint amount, g = glow, b = shade).
+export function kitGeo(THREE, parts) {
+  let n = 0; const gs = parts.map(p => { let g = p.g.index ? p.g.toNonIndexed() : p.g; if (p.m) g.applyMatrix4(p.m); if (p.flat) { g.deleteAttribute('normal'); g.computeVertexNormals(); } n += g.attributes.position.count; return g; });
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3); let o = 0;
+  gs.forEach((g, k) => { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); const c = parts[k].c; for (let i = 0; i < g.attributes.position.count; i++) { C[(o + i) * 3] = c[0]; C[(o + i) * 3 + 1] = c[1]; C[(o + i) * 3 + 2] = c[2]; } o += g.attributes.position.count; });
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3)); out.setAttribute('color', new THREE.BufferAttribute(C, 3)); return out;
+}
+export function mat4(THREE, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)); }
+
+const smp = {};
+// Share of green ground at a point; the same geyser fade as in the terrain shader.
+function greenery(s, x, z) { const d = Math.hypot(x - T.BIOME.geyser[0], z - T.BIOME.geyser[1]) + T.vn(x / 2100, z / 2100) * 1900, k = Math.min(1, Math.max(0, (d - 2600) / 5000)); return 1 - s.wi - s.wc - s.wk - s.wv - s.wg * (1 - k * k * (3 - 2 * k)); }
+class Field {
+  // fill(x, z, r1, r2, sample, out) sets out = [scale, r, g, b, yOffset]; scale 0 leaves the cell empty.
+  constructor(THREE, U, scene, geo, o) {
+    this.o = o; this.n = o.n; this.cell = o.cell; const N = o.n * o.n; this.cx = new Int32Array(N).fill(-1e9); this.cz = new Int32Array(N).fill(-1e9);
+    const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geo.attributes[k]); g.instanceCount = N;
+    this.P = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.C = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.P.setUsage(THREE.DynamicDrawUsage); this.C.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iP', this.P); g.setAttribute('iC', this.C);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, vertexShader: VS(o), fragmentShader: FS(o), side: THREE.DoubleSide, transparent: !!o.float, depthWrite: !o.float}));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = o.float ? 60 : 15; scene.add(this.mesh); this.scan = 0; this.out = [0, 0, 0, 0, 0];
+  }
+  reset() { this.cx.fill(-1e9); this.P.array.fill(0); this.P.needsUpdate = true; }
+  update(x, z, agl, budget) {
+    const o = this.o; this.mesh.visible = agl < o.alt; if (!this.mesh.visible) return;
+    const n = this.n, N = n * n, bx = Math.floor(x / this.cell) - (n >> 1), bz = Math.floor(z / this.cell) - (n >> 1); let left = budget, dirty = false;
+    for (let k = 0; k < N && left > 0; k++) {
+      const i = this.scan; this.scan = (i + 1) % N; const a = i % n, b = (i / n) | 0;
+      const gx = bx + (((a - bx) % n) + n) % n, gz = bz + (((b - bz) % n) + n) % n;
+      if (this.cx[i] === gx && this.cz[i] === gz) continue;
+      this.cx[i] = gx; this.cz[i] = gz; left--; dirty = true;
+      const r1 = T.hash(gx * 1.7 + o.seed, gz * 2.3), r2 = T.hash(gx + 9.1, gz - 3.3 + o.seed), px = (gx + r1) * this.cell, pz = (gz + r2) * this.cell, s = T.sample(px, pz, smp), q = this.out;
+      q[0] = q[4] = 0; if ((s.h > 6 && s.lava < .05 || o.float) && !near(px, pz)) o.fill(px, pz, r1, r2, s, q);
+      const j = i * 4, p = this.P.array, c = this.C.array; p[j] = px; p[j + 1] = Math.max(s.h, 0) + q[4]; p[j + 2] = pz; p[j + 3] = q[0]; c[j] = q[1]; c[j + 1] = q[2]; c[j + 2] = q[3]; c[j + 3] = r1 * 40;
+    }
+    if (dirty) { this.P.needsUpdate = true; this.C.needsUpdate = true; }
+  }
+}
+// Keep plants off the base sites and landmarks.
+let clear = []; const near = (x, z) => { for (let i = 0; i < clear.length; i++) { const c = clear[i], dx = c.x - x, dz = c.z - z; if (dx * dx + dz * dz < c.r * c.r) return true; } return false; };
+let look = LOOK[0];
+export function setPlanet(i, spots) { look = LOOK[i]; clear = spots; for (const f of fields) f.reset(); if (flocks) flocks.anchor.fill(1e9); }
+
+const fields = []; let flocks = null, slim = false;
+// Called when the phone cannot keep up even at the lowest resolution: drop the grass and the stones.
+export function trim() { slim = true; }
+export function create(THREE, U, scene, LOW) {
+  const M = (...a) => mat4(THREE, ...a), up = [1, 0, 1], cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s, 1);
+  // Umbrella tree: bent trunk and three tilted caps with a paler underside.
+  const cap = (r, h) => { const g = new THREE.SphereGeometry(r, 8, 3, 0, Math.PI * 2, 0, Math.PI * .5); g.scale(1, h, 1); return g; };
+  const tree = kitGeo(THREE, [{g: cyl(.05, .13, 1.0, 5), m: M(.02, .4, 0, 0, 0, -.06), c: [0, 0, 1.2]}, {g: cyl(.03, .05, .5, 5), m: M(.2, .85, .04, 0, 0, -.6), c: [0, 0, 1.2]},
+    {g: cap(.62, .42), m: M(.0, .92, 0, .08, 0, .06), c: [1, 0, 1]}, {g: cap(.40, .45), m: M(.42, .98, .06, 0, 0, -.2), c: [1, 0, 1.25]}, {g: cap(.36, .5), m: M(-.16, 1.16, -.1, 0, 0, .1), c: [1, .12, 1.45]}]);
+  fields.push(new Field(THREE, U, scene, tree, {n: LOW ? 20 : 30, cell: 58, range: LOW ? 560 : 840, alt: 2600, seed: 3, sway: '.02', soft: 1, fill(x, z, a, b, s, q) {
+    const green = greenery(s, x, z), w = T.vn(x / 700 + 3, z / 700) + T.vn(x / 190, z / 190) * .5;
+    if (green < .3 && s.wk < .5 || w < (s.wk > .5 ? .35 : -.18) || s.h > 700 || s.lake > .1) return;
+    const c = T.vn(x / 420 + 20, z / 420) + b * .6 - .3 > .22 ? look.tree2 : look.tree, k = .75 + b * .6; q[0] = 9 + b * b * 22; q[1] = c[0] * k; q[2] = c[1] * k; q[3] = c[2] * k; q[4] = -1.5;
+  }}));
+  // Mineral shards: crystals, ice and basalt spikes.
+  const shard = (h, r, m) => ({g: new THREE.CylinderGeometry(r * .12, r, h, 5, 1), m, flat: 1});
+  const spikes = kitGeo(THREE, [{...shard(1, .16, M(0, .45, 0)), c: [1, .55, 1]}, {...shard(.7, .12, M(.17, .28, .05, .1, 0, -.5)), c: [1, .4, .85]}, {...shard(.55, .11, M(-.15, .2, .08, .3, 0, .55)), c: [1, .4, 1.1]}, {...shard(.45, .1, M(.02, .17, -.17, -.6, 0, .1)), c: [1, .3, .8]}]);
+  fields.push(new Field(THREE, U, scene, spikes, {n: LOW ? 18 : 26, cell: 74, range: LOW ? 640 : 940, alt: 2600, seed: 17, gloss: 1, fill(x, z, a, b, s, q) {
+    const w = T.vn(x / 500 + 8, z / 500) + b * .7; const [kr, kg, kb, m] = s.wc > .45 ? [.42, .20, .86, 34] : s.wi > .45 && s.lake < .3 ? [.45, .74, .95, 17] : s.wv > .5 ? [.05, .04, .045, 24] : [0, 0, 0, 0];
+    if (!m || w < .25) return; q[0] = m * (.35 + b * b * 1.3); q[1] = kr; q[2] = kg; q[3] = kb; q[4] = -1;
+  }}));
+  const stone = new THREE.DodecahedronGeometry(1, 1); { const p = stone.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .8 + .35 * T.hash(Math.round(x * 9) + 40, Math.round(y * 9) + Math.round(z * 9) * 7 + 90); p.setXYZ(i, x * k * 1.15, y * k * .7, z * k); } }
+  fields.push(new Field(THREE, U, scene, kitGeo(THREE, [{g: stone, c: up, flat: 1}]), {n: LOW ? 16 : 24, cell: 46, range: LOW ? 360 : 540, alt: 1200, seed: 29, fill(x, z, a, b, s, q) {
+    if (a < .35 || s.lake > .3) return; const c = s.wv > .4 ? [.07, .06, .06] : s.wi > .4 ? [.62, .74, .84] : s.wc > .4 ? [.24, .18, .36] : s.wk > .4 ? [.50, .22, .11] : [.32, .29, .25]; q[0] = .8 + b * b * b * 9; q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = q[0] * .1;
+  }}));
+  const blade = (r, l) => { const g = new THREE.BufferGeometry(), c = Math.cos(r), s = Math.sin(r); g.setAttribute('position', new THREE.Float32BufferAttribute([-.09 * c, 0, -.09 * s, .09 * c, 0, .09 * s, .3 * s + l, 1, -.3 * c], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); return g; };
+  if (!LOW) fields.push(new Field(THREE, U, scene, kitGeo(THREE, [0, 1.1, 2.1, 3.2, 4.3, 5.3].map((r, i) => ({g: blade(r, .1), m: M(Math.cos(r) * .3, 0, Math.sin(r) * .3, 0, 0, 0, 1, .7 + (i % 3) * .3, 1), c: [1, 0, .8 + (i % 3) * .25]}))), {n: 44, cell: 5.5, range: 118, alt: 110, seed: 41, sway: '.12', soft: 1, fill(x, z, a, b, s, q) {
+    const green = greenery(s, x, z); if (green < .3 || s.lake > .1 || T.vn(x / 60, z / 60) < -.35) return; const c = look.pl1, k = .8 + b * .6; q[0] = 1.1 + b * 1.4; q[1] = c[0] * k; q[2] = c[1] * k; q[3] = c[2] * k; q[4] = -.1;
+  }}));
+  // Drifting bells high over the ground: slow, translucent, bright at night.
+  const parts = [{g: new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI * .55), c: [1, .5, 1]}, {g: new THREE.SphereGeometry(.5, 8, 5), m: M(0, .25, 0), c: [1, 1, 1.4]}];
+  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; parts.push({g: new THREE.PlaneGeometry(.10, 2.4, 1, 6), m: M(Math.cos(a) * .55, -1.15, Math.sin(a) * .55, 0, a, 0), c: [1, .7, 1]}); }
+  fields.push(new Field(THREE, U, scene, kitGeo(THREE, parts), {n: 6, cell: 950, range: 2800, alt: 4000, seed: 53, float: 1, fill(x, z, a, b, s, q) {
+    if (b < .35 || s.land < .3) return; q[0] = 16 + a * 30; q[1] = s.wc > .4 ? .75 : .30; q[2] = s.wc > .4 ? .40 : .80; q[3] = s.wk > .4 || s.wv > .4 ? .45 : .95; if (s.wk > .4 || s.wv > .4) { q[1] = 1; q[2] = .55; } q[4] = 110 + a * 260;
+  }}));
+  // Gliders: flocks circling their own spot, wings beaten in the shader.
+  const FN = 3, PER = LOW ? 9 : 16, g = new THREE.InstancedBufferGeometry(), sh = new Float32Array([0, 0, -1.1, .35, .06, .1, 0, .12, .5, 0, 0, -1.1, 0, .12, .5, -.35, .06, .1, .35, .06, .1, 0, 0, -1.1, 2.3, 0, .35, .35, .06, .1, 2.3, 0, .35, 0, .12, .5, -.35, .06, .1, -2.3, 0, .35, 0, 0, -1.1, -.35, .06, .1, 0, .12, .5, -2.3, 0, .35, .05, .1, .45, 0, .1, 2.0, -.05, .1, .45]);
+  g.setAttribute('position', new THREE.BufferAttribute(sh, 3)); const id = new Float32Array(FN * PER * 4); for (let i = 0; i < FN * PER; i++) { id[i * 4] = i % FN; id[i * 4 + 1] = T.hash(i, 5) * 6.28; id[i * 4 + 2] = T.hash(i, 9); id[i * 4 + 3] = T.hash(i, 13); }
+  g.setAttribute('iF', new THREE.InstancedBufferAttribute(id, 4)); g.instanceCount = FN * PER;
+  const mat = new THREE.ShaderMaterial({uniforms: {...U, uF: {value: new Array(FN * 3).fill(0)}, uTint: {value: [.8, .8, .8]}}, side: THREE.DoubleSide, vertexShader: `precision highp float;attribute vec4 iF;uniform vec3 uF[${FN}];varying vec3 vV;varying float vS;` + SKY + `
+void main(){vec3 c=iF.x<.5?uF[0]:iF.x<1.5?uF[1]:uF[2];float R=60.+iF.z*70.,w=11./R,a=uTime*w+iF.y*.35+iF.x*2.;float s=2.2+iF.w*1.6;vec3 p=position*s;p.y+=sin(uTime*(2.6+iF.w)+iF.y*3.)*abs(position.x)*s*.34;
+ p.xy=mat2(.92,.39,-.39,.92)*p.xy;vec2 t=vec2(-sin(a),cos(a));vec2 n=vec2(cos(a),sin(a));vec2 q=-p.z*t+p.x*n;
+ vec3 o=c+vec3(cos(a)*R,p.y+sin(uTime*.4+iF.y)*9.+iF.w*24.,sin(a)*R)+vec3(q.x,0.,q.y);vV=o-vec3(0.,uCamY,0.);vS=.6+.4*step(0.,position.z)+iF.w*.2;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}`,
+  fragmentShader: `precision highp float;varying vec3 vV;varying float vS;uniform vec3 uTint;` + SKY + `void main(){float L=length(vV);vec3 vd=vV/L;vec3 c=uTint*vS*(light(vec3(0.,1.,0.),1.)*.6+.05);c=mix(c,fogCol(vd,uCamY),haze(uCamY,uCamY+vV.y,L));gl_FragColor=vec4(tm(c),1.);}`});
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 16; scene.add(mesh); flocks = {mesh, mat, anchor: new Float32Array(FN * 3).fill(1e9), n: FN, k: 0};
+}
+export function update(x, z, agl, t, yaw) {
+  for (const f of fields) if (slim && f.cell < 50) f.mesh.visible = false; else f.update(x, z, agl, f.n > 40 ? 160 : 50);
+  const F = flocks; F.mesh.visible = agl < 2500; if (!F.mesh.visible) return; const u = F.mat.uniforms.uF.value;
+  for (let i = 0; i < F.n; i++) {
+    const o = i * 3; let dx = F.anchor[o] - x, dz = F.anchor[o + 2] - z;
+    if (Math.hypot(dx, dz) > 2600) { F.k++; const a = yaw + (T.hash(F.k, i) - .5) * 1.3, r = 700 + T.hash(i, F.k) * 1500; F.anchor[o] = x - Math.sin(a) * r; F.anchor[o + 2] = z - Math.cos(a) * r; F.anchor[o + 1] = T.ground(F.anchor[o], F.anchor[o + 2]) + 45 + T.hash(F.k, 7) * 110; dx = F.anchor[o] - x; dz = F.anchor[o + 2] - z; }
+    u[o] = dx; u[o + 1] = F.anchor[o + 1] - (dx * dx + dz * dz) / (2 * T.R); u[o + 2] = dz;
+  }
+}
