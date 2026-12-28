@@ -61,7 +61,8 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1e6, 32, 16), skyMat);
 sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
 
 // ---------- Terrain clipmap ----------
-const N = LOW ? 48 : 64, LEVELS = 12, C0 = 4;
+// Low quality uses coarser rings but one more level, so the surface still reaches the horizon from orbit.
+const N = LOW ? 48 : 64, LEVELS = LOW ? 13 : 12, C0 = 4;
 const gridGeo = new THREE.PlaneGeometry(N, N, N, N); gridGeo.rotateX(-Math.PI / 2);
 const terrVS = `precision highp float;
 uniform float uC;uniform vec2 uSnap;
@@ -456,7 +457,8 @@ let noteT = 0;
 function note(t, s = 3) { $('note').textContent = t; $('note').style.opacity = 1; noteT = s; }
 let cardOpen = false;
 function showCard(title, text) { $('cardT').textContent = title; $('cardP').textContent = text; $('card').hidden = false; cardOpen = true; }
-$('cardX').addEventListener('click', () => { $('card').hidden = true; cardOpen = false; if (G.complete(state) && !state.finaleShown) { state = {...state, finaleShown: true}; showCard('Signaali', G.FINALE); } });
+function maybeFinale() { if (G.complete(state) && !state.finaleShown) { state = {...state, finaleShown: true}; persist(); showCard('Signaali', G.FINALE); return true; } return false; }
+$('cardX').addEventListener('click', () => { $('card').hidden = true; cardOpen = false; maybeFinale(); });
 function toggleLog() { if (mode !== 'fly') return; const l = $('log'); l.hidden = !l.hidden; if (!l.hidden) renderLog(); }
 $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('click', toggleLog); $('tgt').addEventListener('click', toggleLog);
 const invLabel = () => { $('inv').textContent = invert ? 'Nokka ylös: veto alas (käänteinen)' : 'Nokka ylös: työntö ylös'; };
@@ -567,7 +569,7 @@ function fly(dt) {
   if (S.y > 100000 && state.feats.includes('land')) earn('orbit');
   if (archInfo) {
     const lx = S.x - archInfo.x, lz = S.z - archInfo.z, side = Math.sign(lz);
-    if (S.archSide && side !== S.archSide && Math.abs(lx) < 190 && S.y < archInfo.y + 230) earn('arch');
+    if (S.archSide && side !== S.archSide && S.y > archInfo.y && Math.hypot(lx, S.y - archInfo.y) < 186) earn('arch');
     S.archSide = Math.abs(lx) < 400 && Math.abs(lz) < 300 ? side : 0;
   }
   // Scanning
@@ -694,7 +696,8 @@ $('go').textContent = state.found.length || state.feats.length ? 'Jatka retkeä'
 $('load').textContent = '';
 $('go').addEventListener('click', () => {
   document.body.classList.remove('intro'); mode = 'fly'; initAudio(); if (!sound) toggleSound();
-  if (S.y > 60000 && !state.found.length) note('Kiertoradalla. Paina nokka alas ja laskeudu pilvien läpi. Kultainen merkki näyttää suunnan.', 7);
+  if (maybeFinale()) {}
+  else if (S.y > 60000 && !state.found.length) note('Kiertoradalla. Paina nokka alas ja laskeudu pilvien läpi. Kultainen merkki näyttää suunnan.', 7);
   else note('Retki jatkuu.', 2);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); });

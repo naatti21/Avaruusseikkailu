@@ -92,3 +92,9 @@ test('re-entry heat only when diving fast, never when climbing', () => {
   assert.equal(G.heating(30000, G.maxSpeed(30000, true), -.5, true), 0, 'boost within its own limit');
   assert.equal(G.heating(5000, 4000, -.6, false), 0, 'low air');
 });
+test('finale: remembered once shown, shown again after loading if it was never seen', () => {
+  let s = G.initialState(); for (const l of G.LANDMARKS) s = G.discover(s, l.id);
+  assert.equal(G.restore(G.save(s)).finaleShown, false, 'all found but finale not seen yet');
+  assert.equal(G.restore(G.save({...s, finaleShown: true})).finaleShown, true);
+  assert.equal(G.restore(JSON.stringify({schema: 1, found: ['ice'], finaleShown: true})).finaleShown, false);
+});

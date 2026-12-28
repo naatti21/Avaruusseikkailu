@@ -39,7 +39,7 @@ export const FEATS = [
 ];
 
 export function initialState() {
-  return {schema: SCHEMA, found: [], feats: [], pos: {...START}, target: null, landed: false};
+  return {schema: SCHEMA, found: [], feats: [], pos: {...START}, target: null, landed: false, finaleShown: false};
 }
 export const landmark = id => LANDMARKS.find(l => l.id === id);
 export const isFound = (s, id) => s.found.includes(id);
@@ -100,7 +100,7 @@ export function bearing(fromX, fromZ, toX, toZ) {   // 0 = north (−z), clockwi
 }
 export function distLabel(m) { return m >= 10000 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'; }
 
-export function save(s) { return JSON.stringify({schema: SCHEMA, found: s.found, feats: s.feats, pos: s.pos, target: s.target}); }
+export function save(s) { return JSON.stringify({schema: SCHEMA, found: s.found, feats: s.feats, pos: s.pos, target: s.target, finaleShown: !!s.finaleShown}); }
 export function restore(raw) {
   try {
     const d = JSON.parse(raw); if (!d || d.schema !== SCHEMA) return initialState();
@@ -110,6 +110,6 @@ export function restore(raw) {
     const p = d.pos || {}, num = (v, lo, hi, def) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
     const [cx, cz] = inWorld(num(p.x, -1e9, 1e9, START.x), num(p.z, -1e9, 1e9, START.z));
     const pos = {x: cx, y: num(p.y, 0, 150000, START.y), z: cz, yaw: num(p.yaw, -1e3, 1e3, 0), pitch: num(p.pitch, -1.5, 1.5, 0)};
-    return {...initialState(), found, feats, pos, target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
+    return {...initialState(), found, feats, pos, finaleShown: d.finaleShown === true && found.length === LANDMARKS.length, target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
   } catch { return initialState(); }
 }
