@@ -398,7 +398,7 @@ $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('clic
 const invLabel = () => { $('inv').textContent = invert ? 'Nokka ylös: veto alas (käänteinen)' : 'Nokka ylös: työntö ylös'; };
 $('inv').addEventListener('click', () => { invert = !invert; invLabel(); try { localStorage.setItem('avaruus-v04-invert', invert ? '1' : '0'); } catch {} });
 invLabel();
-$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); loadPlanet(); goalT = 0; persist(); renderLog(); });
+$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); loadPlanet(); goalDirty(); persist(); renderLog(); });
 let resetArmed = -1e9;
 function confirmReset() { if (performance.now() - resetArmed < 4000) return true; resetArmed = performance.now(); $('reset').textContent = 'Paina uudelleen: kaikki löydöt nollataan'; setTimeout(() => $('reset').textContent = 'Aloita alusta', 4000); return false; }
 let mapBase = null;
@@ -433,7 +433,7 @@ function renderSites() {
   if (!ks.length) box.append(el('p', 'small', 'Ei tunnettuja esiintymiä. Lennä alle 20 kilometriin ja paina SKANNAA.'));
   for (const s of ks) { const q = B.at(state.eco, s.id), r = el('div', 'site' + (state.site === s.id ? ' sel' : '')), i = el('i'); i.style.background = kcol(s.kind); const d = el('div'), names = ['radar', 'lab', 'pad', 'mast'].filter(m => q[m]).map(m => B.MODULES[m].name.toLowerCase());
     d.append(el('b', '', B.isBase(q) ? B.baseName(s) : B.siteName(s)), el('p', '', G.distLabel(Math.hypot(s.x - S.x, s.z - S.z)) + (q.mine ? ' · ' + B.MINE[q.mine].rate + '/min' + (linked.has(s.id) ? ' · lennokit hakevat' : ' · siilo ' + Math.floor(q.s) + '/' + B.MINE[q.mine].cap) : ' · ei kaivosta') + (names.length ? ' · ' + names.join(', ') : '')));
-    const b = el('button', '', state.site === s.id ? 'Poista kohde' : 'Kohteeksi'); b.type = 'button'; b.onclick = () => { state = {...state, site: state.site === s.id ? null : s.id, target: null}; goalT = 0; persist(); renderLog(); }; r.append(i, d, b); box.append(r); }
+    const b = el('button', '', state.site === s.id ? 'Poista kohde' : 'Kohteeksi'); b.type = 'button'; b.onclick = () => { state = {...state, site: state.site === s.id ? null : s.id, target: null}; goalDirty(); persist(); renderLog(); }; r.append(i, d, b); box.append(r); }
   const pl = $('planets'); pl.innerHTML = '';
   T.PLANETS.forEach((p, i) => { const ok = B.reachable(state.eco, i), here = i === state.planet, b = el('button', ok && !here ? 'main' : '', here ? p.name + ': olet täällä' : ok ? 'Matkusta: ' + p.name : p.name + ': vaatii signaalimaston ja lämpökilven'); b.type = 'button'; b.disabled = here || !ok; b.onclick = () => travel(i); pl.append(b); });
 }
@@ -447,7 +447,7 @@ function renderLog() {
     li.className = (f ? 'found' : '') + (tgt && tgt.id === l.id ? ' sel' : '');
     const b = document.createElement('b'); b.textContent = (i + 1) + '. ' + (f ? l.name : '???'); li.append(b);
     const p = document.createElement('p'); p.textContent = f ? l.log : 'Vihje: ' + l.where + ' · ' + G.distLabel(Math.hypot(l.x - S.x, l.z - S.z)); li.append(p);
-    if (!f) { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = tgt && tgt.id === l.id ? 'Valittu kohteeksi' : 'Valitse kohteeksi'; bt.onclick = () => { state = {...G.setTarget(state, l.id), site: null}; goalT = 0; persist(); renderLog(); }; li.append(bt); }
+    if (!f) { const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = tgt && tgt.id === l.id ? 'Valittu kohteeksi' : 'Valitse kohteeksi'; bt.onclick = () => { state = {...G.setTarget(state, l.id), site: null}; goalDirty(); persist(); renderLog(); }; li.append(bt); }
     $('list').append(li);
   });
   $('feats').innerHTML = '';
@@ -466,7 +466,7 @@ function loadPlanet() {
   T.setPlanet(state.planet); K.setLook(state.planet); mapBase = null; grow.length = 0; S.near = S.auto = null; S.pad = false; meteor = null; if (meteorM) meteorM.visible = false;
   LM = G.landmarksOf(state.planet); buildLandmarks(); landCols = colliders.length; siteProps.clear();
   siteList = lists[state.planet];
-  for (const s of siteList) s.gp = T.ground(s.x + M.SPOT.plate[0], s.z + M.SPOT.plate[1]);
+  for (const s of siteList) { s.siteName = B.siteName(s); s.baseName = B.baseName(s); s.landLabel = 'Laskeudu: ' + B.KIND[s.kind].name.toLowerCase(); } planStale = true;
   L.setPlanet(state.planet, [...siteList.map(s => ({x: s.x, z: s.z, r: 100})), ...G.landmarksOf(state.planet).map(l => ({x: l.x, z: l.z, r: 70}))]);
   linked = B.links(state.eco, lists); for (const s of siteList) buildSite(s); siteColliders();
 }
@@ -504,7 +504,7 @@ function basesStep(dt) {
 }
 const gains = []; function gain(kind, n) { const e = $('gain'), d = document.createElement('div'); d.textContent = '+' + n + ' ' + B.KIND[kind].name; d.style.color = kcol(kind); e.append(d); setTimeout(() => d.remove(), 2200); }
 function revealAt(x, z, range) {
-  const f = B.reveal(state.eco, siteList, x, z, range); for (const s of f) buildSite(s); if (f.length) { persist(); goalT = 0; } return f;
+  const f = B.reveal(state.eco, siteList, x, z, range); for (const s of f) buildSite(s); if (f.length) { persist(); goalDirty(); } return f;
 }
 const pulse = {on: false, r: 0, max: 0};
 function scan() {
@@ -536,7 +536,7 @@ let meteor = null, meteorT = 70; let meteorM = null;
 function meteorStep(dt) {
   if (!meteor) { meteorT -= dt; if (meteorT > 0 || S.y > 9000 || S.landed) return;
     meteorT = 150 + Math.random() * 90; const a = S.yaw + (Math.random() - .5) * 1.6, d = 5000 + Math.random() * 3500, x = S.x - Math.sin(a) * d, z = S.z - Math.cos(a) * d; if (Math.hypot(x, z) > G.WORLD - 1000 || T.height(x, z) < 5) { meteorT = 15; return; }
-    meteor = {x, z, y: T.ground(x, z), t: 0, kind: B.KINDS[Math.floor(Math.random() * 4)], n: 40 + Math.floor(Math.random() * 5) * 10};
+    meteor = {x, z, y: T.ground(x, z), t: 0, kind: B.KINDS[Math.floor(Math.random() * 4)], n: 40 + Math.floor(Math.random() * 5) * 10}; meteor.label = 'Meteori: ' + B.KIND[meteor.kind].name.toLowerCase();
     if (!meteorM) { meteorM = new THREE.Group(); const c = o => new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); const h = c(0xffe0b0); h.scale.set(150, 150, 1); meteorM.add(h); for (let i = 1; i < 14; i++) { const s = c(0xff7a30); s.scale.setScalar(130 - i * 7); s.material.opacity = .8 - i * .055; s.position.set(i * 62, i * 80, i * 24); meteorM.add(s); } scene.add(meteorM); }
     note('Meteori putoaa! Lennä paikalle ja nappaa malmi.', 4); }
   const m = meteor; m.t += dt; const fall = Math.max(0, 1 - m.t / 6); meteorM.visible = true;
@@ -547,25 +547,34 @@ function meteorStep(dt) {
 }
 function endMeteor() { meteor = null; if (meteorM) meteorM.visible = false; }
 
-// What the marker points at. Recomputed twice a second into one object.
-const GOAL = {on: false, x: 0, y: 0, z: 0, name: '', col: '', lm: null, obj: null}; let goalT = 0;
-function setGoal(x, y, z, name, col, lm = null) { GOAL.on = true; GOAL.x = x; GOAL.y = y; GOAL.z = z; GOAL.name = name; GOAL.col = col; GOAL.lm = lm; }
-function goalStep(dt) {
-  goalT -= dt; if (goalT > 0) return; goalT = .5; const o = GOAL.obj = B.objective(state.eco, ctx()); GOAL.on = false;
-  const toLm = l => setGoal(l.x, G.markerY(l, T.ground(l.x, l.z)), l.z, G.isFound(state, l.id) ? l.name : 'Tuntematon merkki', '#ffd27a', l);
-  const toSite = s => { const q = B.at(state.eco, s.id); setGoal(s.x, s.h + 30, s.z, B.isBase(q) ? B.baseName(s) : B.siteName(s), kcol(s.kind)); };
-  if (meteor && meteor.hit) return setGoal(meteor.x, meteor.y + 20, meteor.z, 'Meteori: ' + B.KIND[meteor.kind].name.toLowerCase(), '#ff9a52');
-  const sel = state.site && siteById(state.site); if (sel && B.known(state.eco, sel.id)) return toSite(sel);
-  if (state.target) { const l = G.nextTarget(state, S.x, S.z); if (l) return toLm(l); }
-  const near = f => { let b = null, d = 1e12; for (const s of siteList) { const q = state.eco.sites[s.id]; if (!q || !f(s, q)) continue; const e = Math.hypot(s.x - S.x, s.z - S.z); if (e < d) { d = e; b = s; } } return b; };
-  if (o.id === 'mine') { const s = near((s, q) => !q.mine && s.kind === 'metalli') || near((s, q) => !q.mine); if (s) return toSite(s); }
-  if (o.id === 'kinds') { const mined = new Set(siteList.filter(s => state.eco.sites[s.id] && state.eco.sites[s.id].mine).map(s => s.kind)); const s = near((s, q) => !q.mine && !mined.has(s.kind)); if (s) return toSite(s);
+// What the marker points at. The plan (objective and candidate places) is made only when goalDirty() says the
+// game state changed; twice a second only the nearest candidate is picked, without allocating.
+const GOAL = {on: false, x: 0, y: 0, z: 0, name: '', col: '', lm: null, obj: null}, CAND = []; let goalT = 0, planStale = true, selSite = null, planLm = null, planHome = null;
+function goalDirty() { goalT = 0; planStale = true; }
+function setGoal(x, y, z, name, col, lm) { GOAL.on = true; GOAL.x = x; GOAL.y = y; GOAL.z = z; GOAL.name = name; GOAL.col = col; GOAL.lm = lm; }
+function goalLandmark(l) { setGoal(l.x, G.markerY(l, T.ground(l.x, l.z)), l.z, G.isFound(state, l.id) ? l.name : 'Tuntematon merkki', '#ffd27a', l); }
+function goalSite(s) { setGoal(s.x, s.h + 30, s.z, B.isBase(state.eco.sites[s.id]) ? s.baseName : s.siteName, kcol(s.kind), null); }
+function planGoal() {
+  planStale = false; CAND.length = 0; planLm = planHome = null; const o = GOAL.obj = B.objective(state.eco, ctx()), e = state.eco;
+  selSite = state.site && B.known(e, state.site) ? siteById(state.site) : null;
+  const known = siteList.filter(s => e.sites[s.id]), free = known.filter(s => !e.sites[s.id].mine), mined = new Set(known.filter(s => e.sites[s.id].mine).map(s => s.kind));
+  if (o.id === 'mine') { const m = free.filter(s => s.kind === 'metalli'); CAND.push(...(m.length ? m : free)); }
+  else if (o.id === 'kinds') { CAND.push(...free.filter(s => !mined.has(s.kind)));
     // Nothing known of the missing kind: point at the biome that has it.
-    const k = B.KINDS.find(k => !mined.has(k)), home = {metalli: 'canyon', vesi: 'ice', kide: 'crystal', energia: 'geyser'}[k], b = T.BIOME[home]; return setGoal(b[0], T.ground(b[0], b[1]) + 300, b[1], 'Etsi täältä: ' + B.KIND[k].name.toLowerCase(), kcol(k)); }
-  if (o.id === 'tower') return toLm(G.landmark(G.towerId(state.planet)));
-  if (['lab', 'pad', 'mast'].includes(o.id)) { const s = near((s, q) => q.mine > 0); if (s) return toSite(s); }
-  if (o.id === 'shield') { const s = near((s, q) => q.lab > 0); if (s) return toSite(s); }
-  const l = G.nextTarget(state, S.x, S.z); if (l) toLm(l);
+    if (!CAND.length) { const k = B.KINDS.find(k => !mined.has(k)), b = T.BIOME[{metalli: 'canyon', vesi: 'ice', kide: 'crystal', energia: 'geyser'}[k]]; planHome = {x: b[0], y: T.ground(b[0], b[1]) + 300, z: b[1], name: 'Etsi täältä: ' + B.KIND[k].name.toLowerCase(), col: kcol(k)}; } }
+  else if (o.id === 'tower') planLm = G.landmark(G.towerId(state.planet));
+  else if (o.id === 'lab' || o.id === 'pad' || o.id === 'mast') CAND.push(...known.filter(s => e.sites[s.id].mine));
+  else if (o.id === 'shield') CAND.push(...known.filter(s => e.sites[s.id].lab));
+}
+function goalStep(dt) {
+  goalT -= dt; if (goalT > 0) return; goalT = .5; if (planStale) planGoal(); GOAL.on = false;
+  if (meteor && meteor.hit) { setGoal(meteor.x, meteor.y + 20, meteor.z, meteor.label, '#ff9a52', null); return; }
+  if (selSite) { goalSite(selSite); return; }
+  if (!state.target) {
+    let b = null, d = 1e18; for (let i = 0; i < CAND.length; i++) { const s = CAND[i], q = (s.x - S.x) ** 2 + (s.z - S.z) ** 2; if (q < d) { d = q; b = s; } }
+    if (b) { goalSite(b); return; } if (planHome) { setGoal(planHome.x, planHome.y, planHome.z, planHome.name, planHome.col, null); return; } if (planLm) { goalLandmark(planLm); return; }
+  }
+  const l = G.nextTarget(state, S.x, S.z); if (l) goalLandmark(l);
 }
 
 const cap0 = n => n >= 10000 ? Math.floor(n / 1000) + 'k' : String(Math.floor(n)), txt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
@@ -576,7 +585,7 @@ function actionsHud() {
   txt($('goal'), GOAL.obj ? GOAL.obj.text : '');
   let a = '', b = ''; const n = S.near;
   if (S.auto) a = 'stop'; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land';
-  const la = a === 'land' ? 'Laskeudu: ' + B.KIND[n.kind].name.toLowerCase() : a;
+  const la = a === 'land' ? n.landLabel : a;
   if (la !== act1) { act1 = la; const e = $('act'); e.hidden = !a; e.dataset.a = a; e.textContent = a === 'stop' ? 'Keskeytä lasku' : a === 'build' ? 'Rakenna' : la; e.classList.toggle('main', a === 'build' || a === 'land'); }
   if (b !== act2) { act2 = b; $('act2').hidden = !b; }
   txt($('scan'), S.scanCd > 0 ? String(Math.ceil(S.scanCd)) : 'SKANNAA'); $('scan').classList.toggle('cd', S.scanCd > 0);
@@ -600,10 +609,10 @@ function renderBase() {
     if (cost && why !== 'Masto on jo rakennettu') { r.append(costRow(cost)); const b = el('button', why ? '' : 'main', why || (lvl ? 'Paranna' : 'Rakenna')); b.type = 'button'; b.disabled = !!why; b.onclick = () => doBuild(s, m); r.append(b); } else r.append(el('small', 'ok', lvl ? 'Valmis' : why));
     box.append(r);
   }
-  if (q.lab) { box.append(el('h2', '', 'Aluksen parannukset')); for (const k in B.UPGRADES) { const D = B.UPGRADES[k], n = state.eco.up[k], c = B.upCost(state.eco, k), r = el('div', 'mod'), h = el('div', 'mh'); h.append(el('b', '', D.name), el('p', '', D.what + ': ' + D.unit(D.val[n]) + (c ? ' → ' + D.unit(D.val[n + 1]) : ''))); r.append(h); if (c) { const ok = B.canPay(state.eco, c), b = el('button', ok ? 'main' : '', ok ? 'Paranna' : 'Raaka-aineet eivät riitä'); b.type = 'button'; b.disabled = !ok; b.onclick = () => { if (B.upgrade(state.eco, k)) { A.play('clang', .5, 1.3); A.play('servo', .5); persist(); goalT = 0; renderBase(); } }; r.append(costRow(c), b); } else r.append(el('small', 'ok', 'Valmis')); box.append(r); } }
+  if (q.lab) { box.append(el('h2', '', 'Aluksen parannukset')); for (const k in B.UPGRADES) { const D = B.UPGRADES[k], n = state.eco.up[k], c = B.upCost(state.eco, k), r = el('div', 'mod'), h = el('div', 'mh'); h.append(el('b', '', D.name), el('p', '', D.what + ': ' + D.unit(D.val[n]) + (c ? ' → ' + D.unit(D.val[n + 1]) : ''))); r.append(h); if (c) { const ok = B.canPay(state.eco, c), b = el('button', ok ? 'main' : '', ok ? 'Paranna' : 'Raaka-aineet eivät riitä'); b.type = 'button'; b.disabled = !ok; b.onclick = () => { if (B.upgrade(state.eco, k)) { A.play('clang', .5, 1.3); A.play('servo', .5); persist(); goalDirty(); renderBase(); } }; r.append(costRow(c), b); } else r.append(el('small', 'ok', 'Valmis')); box.append(r); } }
 }
 function doBuild(s, m) {
-  if (!B.build(state.eco, s.id, m, ctx())) return; linked = B.links(state.eco, lists); buildSite(s, m); siteColliders(); goalT = 0;
+  if (!B.build(state.eco, s.id, m, ctx())) return; linked = B.links(state.eco, lists); buildSite(s, m); siteColliders(); goalDirty();
   if (state.site === s.id) state = {...state, site: null};
   // The plate now stands under a ship that landed on bare ground.
   if (Math.hypot(S.x - s.x - M.SPOT.plate[0], S.z - s.z - M.SPOT.plate[1]) < 9) S.pad = true;
@@ -615,7 +624,7 @@ function doBuild(s, m) {
 }
 function travel(i) {
   if (!B.reachable(state.eco, i) || i === state.planet) return; $('log').hidden = true; $('jumpT').textContent = T.PLANETS[i].name; $('jump').hidden = false; A.play('scan', 1, .6); A.play('find', .7, .8, .3);
-  setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, auto: null}); camOff.set(0, 6, 24); loadPlanet(); persist(); goalT = 0; setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
+  setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, auto: null}); camOff.set(0, 6, 24); loadPlanet(); persist(); goalDirty(); setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
 }
 function catchUp() { const e = state.eco, before = B.KINDS.map(k => e.stock[k]), sec = B.offline(e, Date.now(), linked); e.at = Date.now(); if (panelOpen()) renderBase(); if (sec < 60) return; const got = B.KINDS.map((k, i) => [k, Math.floor(e.stock[k] - before[i])]).filter(g => g[1] > 0); if (got.length) note('Poissa ollessasi lennokit toivat: ' + got.map(([k, n]) => B.KIND[k].name.toLowerCase() + ' ' + n).join(', ') + '.', 7); }
 
@@ -695,7 +704,7 @@ function fly(dt) {
   S.scan = G.scanStep(S.scan, !!inside, dt);
   if (S.scan >= 1 && inside) {
     state = G.discover(state, inside.id); S.scan = 0; S.scanId = null; chime(); persist();
-    const kd = B.KINDS[LM.indexOf(inside) % 4]; state.eco.stock[kd] += 40; gain(kd, 40); goalT = 0;
+    const kd = B.KINDS[LM.indexOf(inside) % 4]; state.eco.stock[kd] += 40; gain(kd, 40); goalDirty();
     showCard(inside.name, inside.log + (inside.id === G.towerId(state.planet) ? ' Löysit signaalimaston piirustukset.' : ''));
   }
   if (S.scanCd > 0) S.scanCd = Math.max(0, S.scanCd - dt);
@@ -823,7 +832,7 @@ $('go').textContent = state.found.length || state.feats.length || Object.keys(st
 $('load').textContent = '';
 $('go').addEventListener('click', () => {
   document.body.classList.remove('intro'); mode = 'fly'; if (!A.isOn()) toggleSound();
-  catchUp(); goalT = 0;
+  catchUp(); goalDirty();
   if (maybeFinale()) {}
   else if (S.y > 60000 && !state.found.length) note('Kiertoradalla. Lennä alas pilvien läpi ja skannaa maasto. Merkki näyttää suunnan.', 6);
   else if (!Object.keys(state.eco.sites).length) note('Skannaa maasto ja perusta ensimmäinen tukikohta.', 5);
