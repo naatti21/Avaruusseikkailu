@@ -46,7 +46,7 @@ export function rdg(x, y, o) {
 const g = (x, y, c) => { const dx = x - c[0], dy = y - c[1]; return Math.exp(-(dx * dx + dy * dy) / SIG2); };
 
 // Full terrain sample: height (can be below sea level 0) plus the masks the shader colours with.
-export function sample(x, y) {
+export function sample(x, y, out = {}) {
   const n1 = fbm(x / 5000, y / 5000, 6);
   const cst = Math.hypot(x, y) + fbm(x / 9000 + 3.7, y / 9000 + 1.1, 4) * 9000;
   const land = 1 - smooth(42000, 52000, cst);
@@ -79,7 +79,8 @@ export function sample(x, y) {
   }
   const sea = -650 + 260 * n1 + isl * 1100;
   h = mix(sea, h, land) + fbm(x / 350 + 9, y / 350 + 4, 3) * 10 * land;
-  return { h, lake, lava, land, wi, wc, wk, wv, wg };
+  out.h = h; out.lake = lake; out.lava = lava; out.land = land; out.wi = wi; out.wc = wc; out.wk = wk; out.wv = wv; out.wg = wg;
+  return out;
 }
 export const height = (x, y) => sample(x, y).h;
 // Solid ground under the ship: water and the frozen lake count as a surface.
@@ -142,8 +143,9 @@ float haze(float hc,float hp,float L){float H=6000.;float a=exp(-max(hc,0.)/H),b
  float dh=hp-hc;float I=abs(dh)<1.?L*a:L*H*(a-b)/dh;return 1.-exp(-I/60000.);}
 `;
 // Same mapping in JS, for objects placed on the planet.
-export function curve(rx, rz, h) {
+export function curve(rx, rz, h, out = []) {
   const d = Math.hypot(rx, rz), th = d / R, dx = d > 0 ? rx / d : 0, dz = d > 0 ? rz / d : 0;
   const s = Math.sin(th), c = Math.cos(th), s2 = Math.sin(th / 2), r = R + h;
-  return [dx * r * s, h * c - 2 * R * s2 * s2, dz * r * s, th, dx, dz];
+  out[0] = dx * r * s; out[1] = h * c - 2 * R * s2 * s2; out[2] = dz * r * s; out[3] = th; out[4] = dx; out[5] = dz;
+  return out;
 }

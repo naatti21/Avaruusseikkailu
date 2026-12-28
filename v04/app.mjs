@@ -280,7 +280,7 @@ function buildLandmarks() {
         anim.push(t => {
           const c = ((t + ph) % per) / per, on = c < .45 ? Math.sin(c / .45 * Math.PI) : 0, hgt = 10 + 160 * on;
           jet.scale.set(1, hgt, 1); jet.position.y = h0 + hgt / 2; jet.material.opacity = .25 + .45 * on;
-          puffs.forEach((s, k) => { const f = ((t * .25 + k / 6) % 1); s.position.set(x + Math.sin(k * 2 + t * .2) * 10 * f, h0 + 20 + f * (60 + 180 * on), z); const sc = 25 + 70 * f; s.scale.set(sc, sc, 1); s.material.opacity = (1 - f) * (.25 + .5 * on); });
+          for (let k = 0; k < puffs.length; k++) { const s = puffs[k]; const f = ((t * .25 + k / 6) % 1); s.position.set(x + Math.sin(k * 2 + t * .2) * 10 * f, h0 + 20 + f * (60 + 180 * on), z); const sc = 25 + 70 * f; s.scale.set(sc, sc, 1); s.material.opacity = (1 - f) * (.25 + .5 * on); }
         });
       }
     } else if (l.id === 'lander') {
@@ -332,7 +332,7 @@ function buildLandmarks() {
       const puffs = [];
       for (let k = 0; k < (LOW ? 14 : 24); k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({map: smokeT, color: 0x4a4644, transparent: true, depthWrite: false})); g.add(s); puffs.push(s); }
       anim.push(t => { glow.material.opacity = .55 + .15 * Math.sin(t * 2.3);
-        puffs.forEach((s, k) => { const f = (t * .03 + k / puffs.length) % 1; s.position.set(Math.sin(k * 1.7) * 120 * f + f * f * 1400, 250 + f * 3600, Math.cos(k * 2.3) * 120 * f + f * 500); const sc = 300 + 1500 * f; s.scale.set(sc, sc, 1); s.material.opacity = Math.min(1, f * 6) * (1 - f) * .85; s.material.color.setScalar(.22 + .25 * f); }); });
+        for (let k = 0; k < puffs.length; k++) { const s = puffs[k]; const f = (t * .03 + k / puffs.length) % 1; s.position.set(Math.sin(k * 1.7) * 120 * f + f * f * 1400, 250 + f * 3600, Math.cos(k * 2.3) * 120 * f + f * 500); const sc = 300 + 1500 * f; s.scale.set(sc, sc, 1); s.material.opacity = Math.min(1, f * 6) * (1 - f) * .85; s.material.color.setScalar(.22 + .25 * f); } });
     } else if (l.id === 'tower') {
       const g = place(l.x, l.z, gh - 20);
       const m = stdM(0x1c2026, {metalness: .85, roughness: .3});
@@ -361,7 +361,7 @@ function placeRocks(cx, cz) {
   for (let a = 0; a < rockSpan; a++) for (let b = 0; b < rockSpan; b++) {
     if (n >= ROCKS) break;
     const gx = ix - h0 + a, gz = iz - h0 + b, r1 = T.hash(gx * 1.7, gz * 2.3), r2 = T.hash(gx + 9.1, gz - 3.3);
-    const x = (gx + r1) * rockCell, z = (gz + r2) * rockCell, s = T.sample(x, z);
+    const x = (gx + r1) * rockCell, z = (gz + r2) * rockCell, s = T.sample(x, z, SMP);
     const ok = s.h > 2 && s.lake < .3 && s.lava < .2 && r1 > .25;
     const size = ok ? 2 + r2 * r2 * 9 : 0;
     const o = n * 5, kind = s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4;
@@ -423,8 +423,8 @@ function keyAxes(dt) {
   if (k.has('KeyA') || k.has('ArrowLeft')) sx = -1; if (k.has('KeyD') || k.has('ArrowRight')) sx = 1;
   if (k.has('KeyW') || k.has('ArrowUp')) sy = -1; if (k.has('KeyS') || k.has('ArrowDown')) sy = 1;
   if (k.has('KeyR')) S.thr = Math.min(1, S.thr + dt * .6); if (k.has('KeyF')) S.thr = Math.max(0, S.thr - dt * .6);
-  const boost = S.boost || k.has('Space') || k.has('ShiftLeft');
-  return {sx, sy, boost};
+  AX.sx = sx; AX.sy = sy; AX.boost = S.boost || k.has('Space') || k.has('ShiftLeft');
+  return AX;
 }
 
 // ---------- Audio (synthesised, starts on first tap) ----------
@@ -511,6 +511,8 @@ function earn(id) { const before = state; state = G.earn(state, id); if (state !
 function persist() { state = {...state, pos: {x: S.x, y: S.y, z: S.z, yaw: S.yaw, pitch: S.pitch}}; try { localStorage.setItem(G.STORE, G.save(state)); } catch {} }
 
 // ---------- Flight ----------
+// Scratch objects reused every frame (no allocations in the game loop).
+const CUR = [0, 0, 0, 0, 0, 0], SMP = {}, AX = {sx: 0, sy: 0, boost: false};
 const fwd = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 function collide() {
   for (const c of colliders) {
@@ -565,7 +567,7 @@ function fly(dt) {
   if (crossed && T.cloud(S.x, S.z, S.t) > .3) earn('clouds');
   S.lastAlt = S.y;
   S.low = G.lowFlight(S.low, agl, S.speed, dt); if (S.low > 5) earn('low');
-  if (agl < 150) { const s = T.sample(S.x, S.z); if (s.lava > .5) earn('lava'); }
+  if (agl < 150 && T.sample(S.x, S.z, SMP).lava > .5) earn('lava');
   if (S.y > 100000 && state.feats.includes('land')) earn('orbit');
   if (archInfo) {
     const lx = S.x - archInfo.x, lz = S.z - archInfo.z, side = Math.sign(lz);
@@ -589,9 +591,9 @@ function fly(dt) {
 const proj = new THREE.Vector3();
 function updateCamera(dt) {
   fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
-  const dist = 16 + Math.min(S.speed, 3000) * .004;
+  const dist = 24 + Math.min(S.speed, 3000) * .005;
   // Lag only the offset from the ship, so the camera keeps up at orbital speeds.
-  v3.copy(fwd).multiplyScalar(-dist); v3.y += 4.5;
+  v3.copy(fwd).multiplyScalar(-dist); v3.y += 6.5;
   camOff.lerp(v3, 1 - Math.exp(-dt * 7)); camP.set(S.x, S.y, S.z).add(camOff);
   const gc = T.ground(camP.x, camP.z); if (camP.y < gc + 2) camP.y = gc + 2;
   cam.position.set(0, camP.y, 0);
@@ -613,7 +615,7 @@ function updateCamera(dt) {
 }
 function placeProps() {
   for (const p of props) {
-    const c = T.curve(p.x - camP.x, p.z - camP.z, p.y);
+    const c = T.curve(p.x - camP.x, p.z - camP.z, p.y, CUR);
     p.g.position.set(c[0], c[1], c[2]);
     const th = c[3]; p.g.visible = th < .5;
     if (th > 1e-6) { v3.set(c[5], 0, -c[4]).normalize(); p.g.quaternion.setFromAxisAngle(v3, th); } else p.g.quaternion.identity();
@@ -633,7 +635,7 @@ function hud(info) {
   const brg = G.bearing(S.x, S.z, l.x, l.z), rel = ((brg + S.yaw * 180 / Math.PI) % 360 + 540) % 360 - 180;
   $('tgtName').textContent = '◆ ' + (inside ? 'Tallennetaan… ' + Math.round(S.scan * 100) + ' %' : G.isFound(state, l.id) ? l.name : 'Tuntematon merkki');
   $('tgtInfo').textContent = G.distLabel(d) + ' · ' + (Math.abs(rel) < 8 ? 'suoraan edessä' : (rel > 0 ? 'oikealla ' : 'vasemmalla ') + Math.round(Math.abs(rel)) + '°');
-  const c = T.curve(l.x - camP.x, l.z - camP.z, my);
+  const c = T.curve(l.x - camP.x, l.z - camP.z, my, CUR);
   proj.set(c[0], c[1], c[2]).project(cam);
   const W = innerWidth, H = innerHeight; let x = (proj.x * .5 + .5) * W, y = (-proj.y * .5 + .5) * H;
   const behind = proj.z > 1, off = behind || x < 20 || x > W - 20 || y < 70 || y > H - 20;
@@ -678,12 +680,12 @@ function step(dt) {
   rocks.visible = camP.y - T.ground(camP.x, camP.z) < 3000; updateRocks(camP.x, camP.z);
   for (const f of anim) f(S.t);
   const thrV = S.landed ? 0 : Math.max(.15, S.thr) * (S.boost ? 1.6 : 1);
-  flames.forEach((f, i) => { if (i % 2 === 0) { f.scale.set(1, 1.5 + thrV * 5 + Math.random() * .4, 1); f.position.z = 4.5 + (1.5 + thrV * 5) / 2; } else f.material.opacity = .35 + thrV * .4; });
+  for (let i = 0; i < flames.length; i++) { const f = flames[i]; if (i % 2 === 0) { f.scale.set(1, 1.5 + thrV * 5 + Math.random() * .4, 1); f.position.z = 4.5 + (1.5 + thrV * 5) / 2; } else f.material.opacity = .35 + thrV * .4; }
   plasma.material.opacity = S.heat * .55 * (.8 + Math.random() * .2);
   $('heat').style.opacity = (S.heat * .9).toFixed(2);
   const dens = Math.exp(-Math.max(camP.y, 0) / 6000);
-  const fc = new THREE.Color(.62, .76, .80).multiplyScalar(Math.max(.05, Math.exp(-Math.max(camP.y, 0) / 9000)));
-  scene.fog.color.copy(fc); scene.fog.density = dens / 30000;
+  const fk = Math.max(.05, Math.exp(-Math.max(camP.y, 0) / 9000));
+  scene.fog.color.setRGB(.62 * fk, .76 * fk, .80 * fk); scene.fog.density = dens / 30000;
   // Inside a cloud: white-out overlay
   const inCloud = Math.abs(camP.y - T.CLOUD - 190) < 260 ? T.cloud(camP.x, camP.z, S.t) * (1 - Math.abs(camP.y - T.CLOUD - 190) / 260) : 0;
   $('fog').style.opacity = Math.min(.92, inCloud * 1.3).toFixed(2);
