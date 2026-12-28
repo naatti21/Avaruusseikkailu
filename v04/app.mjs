@@ -398,7 +398,7 @@ $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('clic
 const invLabel = () => { $('inv').textContent = invert ? 'Nokka ylös: veto alas (käänteinen)' : 'Nokka ylös: työntö ylös'; };
 $('inv').addEventListener('click', () => { invert = !invert; invLabel(); try { localStorage.setItem('avaruus-v04-invert', invert ? '1' : '0'); } catch {} });
 invLabel();
-$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); lists[1] = null; loadPlanet(); goalT = 0; persist(); renderLog(); });
+$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); loadPlanet(); goalT = 0; persist(); renderLog(); });
 let resetArmed = -1e9;
 function confirmReset() { if (performance.now() - resetArmed < 4000) return true; resetArmed = performance.now(); $('reset').textContent = 'Paina uudelleen: kaikki löydöt nollataan'; setTimeout(() => $('reset').textContent = 'Aloita alusta', 4000); return false; }
 let mapBase = null;
@@ -457,7 +457,7 @@ function earn(id) { const before = state; state = G.earn(state, id); if (state !
 function persist() { state.eco.at = Date.now(); state = {...state, pos: {x: S.x, y: Math.max(0, S.y), z: S.z, yaw: S.yaw, pitch: S.pitch}}; try { localStorage.setItem(G.STORE, G.save(state)); } catch {} }
 
 // ---------- Bases: view and actions ----------
-let siteList = [], linked = new Set(); const siteProps = new Map(), lists = [null, null];
+let siteList = [], linked = new Set(); const siteProps = new Map(), lists = G.allSites();   // every planet: drones keep working on the ones left behind
 const kcol = k => B.KIND[k].col, plans = () => G.isFound(state, G.towerId(state.planet));
 const ctx = () => ({planet: state.planet, plans: plans(), last: state.planet === T.PLANETS.length - 1});
 const siteById = id => siteList.find(s => s.id === id) || null;
@@ -465,7 +465,7 @@ const grow = [];      // modules rising out of the ground: {o, t}
 function loadPlanet() {
   T.setPlanet(state.planet); K.setLook(state.planet); mapBase = null; grow.length = 0; S.near = S.auto = null; S.pad = false; meteor = null; if (meteorM) meteorM.visible = false;
   LM = G.landmarksOf(state.planet); buildLandmarks(); landCols = colliders.length; siteProps.clear();
-  siteList = lists[state.planet] = B.sites(state.planet, G.landmarksOf(state.planet).filter(l => l.alt == null));
+  siteList = lists[state.planet];
   for (const s of siteList) s.gp = T.ground(s.x + M.SPOT.plate[0], s.z + M.SPOT.plate[1]);
   L.setPlanet(state.planet, [...siteList.map(s => ({x: s.x, z: s.z, r: 100})), ...G.landmarksOf(state.planet).map(l => ({x: l.x, z: l.z, r: 70}))]);
   linked = B.links(state.eco, lists); for (const s of siteList) buildSite(s); siteColliders();
@@ -818,7 +818,7 @@ function step(dt) {
 }
 
 // ---------- Start ----------
-L.create(THREE, U, scene, LOW); if (state.planet) { T.setPlanet(0); lists[0] = B.sites(0, G.landmarksOf(0).filter(l => l.alt == null)); } loadPlanet();
+L.create(THREE, U, scene, LOW); loadPlanet();
 $('go').textContent = state.found.length || state.feats.length || Object.keys(state.eco.sites).length ? 'Jatka retkeä' : 'Aloita';
 $('load').textContent = '';
 $('go').addEventListener('click', () => {

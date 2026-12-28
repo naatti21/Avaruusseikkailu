@@ -147,3 +147,9 @@ test('save: bases survive, old saves get defaults, broken values are bounded', (
 test('sound buffers: finite, no clipping, no direct offset, loops close without a click', () => {
   const sr = 8000; for (const k in RENDER) { const d = RENDER[k](sr); let sum = 0, pk = 0; for (const v of d) { assert.ok(Number.isFinite(v), k); sum += v; pk = Math.max(pk, Math.abs(v)); } assert.ok(pk > .3 && pk <= 1, k + ' peak ' + pk); assert.ok(Math.abs(sum / d.length) < .02, k + ' offset'); }
 });
+test('drones keep working on the planet left behind, also right after loading a save', () => {
+  const lists = G.allSites(), s = G.initialState(); assert.equal(lists.length, 2); assert.equal(T.UNI.uOff.value[0], 0, 'terrain is back on planet 0');
+  s.eco = rich(); B.reveal(s.eco, lists[1], 0, 0, 1e6); B.build(s.eco, '1:0', 'mine'); B.build(s.eco, '1:0', 'pad');
+  const r = G.restore(G.save(s, 1000)), m = r.eco.stock.metalli; assert.equal(r.planet, 0);
+  B.offline(r.eco, 1000 + 3600e3, B.links(r.eco, G.allSites())); assert.equal(Math.round(r.eco.stock.metalli - m), 1200); assert.equal(r.eco.sites['1:0'].s, 0);
+});

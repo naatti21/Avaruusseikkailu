@@ -1,6 +1,6 @@
 // Avaruusseikkailu 0.4 "Löytöretki": pure rules (no DOM, no three.js).
 // Two planets: find landmarks, read the lost expedition's log, try small feats. Bases are in bases.mjs.
-import {PLANETS} from './terrain.mjs';
+import {PLANETS, setPlanet} from './terrain.mjs';
 import * as B from './bases.mjs';
 const BIOME = PLANETS[0].biome, TOWER = PLANETS[0].tower, LB = PLANETS[1].biome, LT = PLANETS[1].tower;
 
@@ -39,6 +39,8 @@ export const LANDMARKS = [
    log: 'Sama musta metalli, sama vihreä valo. Tornin juurella on Kuuran miehistön nimet ja tyhjä rivi. Rivi on sinua varten.'},
 ];
 export const landmarksOf = planet => LANDMARKS.filter(l => (l.planet || 0) === planet);
+// Deposits of every planet, indexed by planet. Leaves the terrain on planet 0.
+export function allSites() { const out = PLANETS.map((p, i) => { setPlanet(i); return B.sites(i, landmarksOf(i).filter(l => l.alt == null)); }); setPlanet(0); return out; }
 export const towerId = planet => planet ? 'l-tower' : 'tower';
 export const FINALE = 'Kaikki kahdeksan merkkiä on löydetty. Tornin signaali kertoo koordinaatit seuraavaan maailmaan. Rakenna signaalimasto, niin reitti Louhelle aukeaa.';
 export const FINALE2 = 'Louhen masto syttyy, ja taivaalta vastataan. Kuuran miehistö on elossa, yhden hypyn päässä. Kaksi maailmaa on nyt sinun tukikohtiesi varassa.';
