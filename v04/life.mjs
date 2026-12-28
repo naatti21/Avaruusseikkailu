@@ -31,6 +31,9 @@ export function kitGeo(THREE, parts) {
 export function mat4(THREE, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)); }
 
 const smp = {};
+// Constant colours (and size) by ground type: fill() runs in the frame loop and must not allocate.
+const SHARD = [[.42, .20, .86, 34], [.45, .74, .95, 17], [.05, .04, .045, 24]];
+const STONE = [[.07, .06, .06], [.62, .74, .84], [.24, .18, .36], [.50, .22, .11], [.32, .29, .25]];
 // Share of green ground at a point; the same geyser fade as in the terrain shader.
 function greenery(s, x, z) { const d = Math.hypot(x - T.BIOME.geyser[0], z - T.BIOME.geyser[1]) + T.vn(x / 2100, z / 2100) * 1900, k = Math.min(1, Math.max(0, (d - 2600) / 5000)); return 1 - s.wi - s.wc - s.wk - s.wv - s.wg * (1 - k * k * (3 - 2 * k)); }
 class Field {
@@ -81,12 +84,12 @@ export function create(THREE, U, scene, LOW) {
   const shard = (h, r, m) => ({g: new THREE.CylinderGeometry(r * .12, r, h, 5, 1), m, flat: 1});
   const spikes = kitGeo(THREE, [{...shard(1, .16, M(0, .45, 0)), c: [1, .55, 1]}, {...shard(.7, .12, M(.17, .28, .05, .1, 0, -.5)), c: [1, .4, .85]}, {...shard(.55, .11, M(-.15, .2, .08, .3, 0, .55)), c: [1, .4, 1.1]}, {...shard(.45, .1, M(.02, .17, -.17, -.6, 0, .1)), c: [1, .3, .8]}]);
   fields.push(new Field(THREE, U, scene, spikes, {n: LOW ? 18 : 26, cell: 74, range: LOW ? 640 : 940, alt: 2600, seed: 17, gloss: 1, fill(x, z, a, b, s, q) {
-    const w = T.vn(x / 500 + 8, z / 500) + b * .7; const [kr, kg, kb, m] = s.wc > .45 ? [.42, .20, .86, 34] : s.wi > .45 && s.lake < .3 ? [.45, .74, .95, 17] : s.wv > .5 ? [.05, .04, .045, 24] : [0, 0, 0, 0];
-    if (!m || w < .25) return; q[0] = m * (.35 + b * b * 1.3); q[1] = kr; q[2] = kg; q[3] = kb; q[4] = -1;
+    const w = T.vn(x / 500 + 8, z / 500) + b * .7; const c = s.wc > .45 ? SHARD[0] : s.wi > .45 && s.lake < .3 ? SHARD[1] : s.wv > .5 ? SHARD[2] : null;
+    if (!c || w < .25) return; q[0] = c[3] * (.35 + b * b * 1.3); q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = -1;
   }}));
   const stone = new THREE.DodecahedronGeometry(1, 1); { const p = stone.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .8 + .35 * T.hash(Math.round(x * 9) + 40, Math.round(y * 9) + Math.round(z * 9) * 7 + 90); p.setXYZ(i, x * k * 1.15, y * k * .7, z * k); } }
   fields.push(new Field(THREE, U, scene, kitGeo(THREE, [{g: stone, c: up, flat: 1}]), {n: LOW ? 16 : 24, cell: 46, range: LOW ? 360 : 540, alt: 1200, seed: 29, fill(x, z, a, b, s, q) {
-    if (a < .35 || s.lake > .3) return; const c = s.wv > .4 ? [.07, .06, .06] : s.wi > .4 ? [.62, .74, .84] : s.wc > .4 ? [.24, .18, .36] : s.wk > .4 ? [.50, .22, .11] : [.32, .29, .25]; q[0] = .8 + b * b * b * 9; q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = q[0] * .1;
+    if (a < .35 || s.lake > .3) return; const c = STONE[s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4]; q[0] = .8 + b * b * b * 9; q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = q[0] * .1;
   }}));
   const blade = (r, l) => { const g = new THREE.BufferGeometry(), c = Math.cos(r), s = Math.sin(r); g.setAttribute('position', new THREE.Float32BufferAttribute([-.09 * c, 0, -.09 * s, .09 * c, 0, .09 * s, .3 * s + l, 1, -.3 * c], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); return g; };
   if (!LOW) fields.push(new Field(THREE, U, scene, kitGeo(THREE, [0, 1.1, 2.1, 3.2, 4.3, 5.3].map((r, i) => ({g: blade(r, .1), m: M(Math.cos(r) * .3, 0, Math.sin(r) * .3, 0, 0, 0, 1, .7 + (i % 3) * .3, 1), c: [1, 0, .8 + (i % 3) * .25]}))), {n: 44, cell: 5.5, range: 118, alt: 110, seed: 41, sway: '.12', soft: 1, fill(x, z, a, b, s, q) {

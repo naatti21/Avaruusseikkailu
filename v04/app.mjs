@@ -535,7 +535,7 @@ function takeoff() { if (!S.landed) return; S.landed = false; S.pad = false; S.p
 let meteor = null, meteorT = 70; let meteorM = null;
 function meteorStep(dt) {
   if (!meteor) { meteorT -= dt; if (meteorT > 0 || S.y > 9000 || S.landed) return;
-    meteorT = 150 + Math.random() * 90; const a = S.yaw + (Math.random() - .5) * 1.6, d = 5000 + Math.random() * 3500, x = S.x - Math.sin(a) * d, z = S.z - Math.cos(a) * d; if (T.height(x, z) < 5) { meteorT = 15; return; }
+    meteorT = 150 + Math.random() * 90; const a = S.yaw + (Math.random() - .5) * 1.6, d = 5000 + Math.random() * 3500, x = S.x - Math.sin(a) * d, z = S.z - Math.cos(a) * d; if (Math.hypot(x, z) > G.WORLD - 1000 || T.height(x, z) < 5) { meteorT = 15; return; }
     meteor = {x, z, y: T.ground(x, z), t: 0, kind: B.KINDS[Math.floor(Math.random() * 4)], n: 40 + Math.floor(Math.random() * 5) * 10};
     if (!meteorM) { meteorM = new THREE.Group(); const c = o => new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); const h = c(0xffe0b0); h.scale.set(150, 150, 1); meteorM.add(h); for (let i = 1; i < 14; i++) { const s = c(0xff7a30); s.scale.setScalar(130 - i * 7); s.material.opacity = .8 - i * .055; s.position.set(i * 62, i * 80, i * 24); meteorM.add(s); } scene.add(meteorM); }
     note('Meteori putoaa! Lennä paikalle ja nappaa malmi.', 4); }
@@ -617,7 +617,7 @@ function travel(i) {
   if (!B.reachable(state.eco, i) || i === state.planet) return; $('log').hidden = true; $('jumpT').textContent = T.PLANETS[i].name; $('jump').hidden = false; A.play('scan', 1, .6); A.play('find', .7, .8, .3);
   setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, auto: null}); camOff.set(0, 6, 24); loadPlanet(); persist(); goalT = 0; setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
 }
-function catchUp() { const e = state.eco, before = B.KINDS.map(k => e.stock[k]), sec = B.offline(e, Date.now(), linked); e.at = Date.now(); if (sec < 60) return; const got = B.KINDS.map((k, i) => [k, Math.floor(e.stock[k] - before[i])]).filter(g => g[1] > 0); if (got.length) note('Poissa ollessasi lennokit toivat: ' + got.map(([k, n]) => B.KIND[k].name.toLowerCase() + ' ' + n).join(', ') + '.', 7); }
+function catchUp() { const e = state.eco, before = B.KINDS.map(k => e.stock[k]), sec = B.offline(e, Date.now(), linked); e.at = Date.now(); if (panelOpen()) renderBase(); if (sec < 60) return; const got = B.KINDS.map((k, i) => [k, Math.floor(e.stock[k] - before[i])]).filter(g => g[1] > 0); if (got.length) note('Poissa ollessasi lennokit toivat: ' + got.map(([k, n]) => B.KIND[k].name.toLowerCase() + ' ' + n).join(', ') + '.', 7); }
 
 // ---------- Flight ----------
 // Scratch objects reused every frame (no allocations in the game loop).

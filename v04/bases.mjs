@@ -38,6 +38,8 @@ const HOME = {metalli: ['canyon', 'volcano'], vesi: ['ice'], kide: ['crystal'], 
 const rnd = (a, b) => T.hash(a * 13.7 + 3, b * 7.3 + 11);
 const memo = [];
 export const siteKind = i => KINDS[i % 4];
+// Kind from a site id such as '0:12' without making strings (used every frame).
+export function idKind(id) { let n = 0; for (let k = id.indexOf(':') + 1; k < id.length; k++) n = n * 10 + id.charCodeAt(k) - 48; return KINDS[n % 4]; }
 // Deterministic positions: flat, dry ground near the biome of the kind. T must be on the same planet.
 // avoid: [{x, z}] landmarks to keep clear of.
 export function sites(planet, avoid = []) {
@@ -108,7 +110,7 @@ export function links(e, lists) {
 export function tick(e, dt, linked) {
   for (const id in e.sites) {
     const q = e.sites[id]; if (!q.mine) continue;
-    const m = MINE[q.mine], n = m.rate / 60 * dt, kind = siteKind(+id.slice(id.indexOf(':') + 1));
+    const m = MINE[q.mine], n = m.rate / 60 * dt, kind = idKind(id);
     if (linked.has(id)) { e.stock[kind] += n + q.s; q.s = 0; } else q.s = Math.max(q.s, Math.min(m.cap, q.s + n));
   }
 }

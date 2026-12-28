@@ -153,3 +153,4 @@ test('drones keep working on the planet left behind, also right after loading a 
   const r = G.restore(G.save(s, 1000)), m = r.eco.stock.metalli; assert.equal(r.planet, 0);
   B.offline(r.eco, 1000 + 3600e3, B.links(r.eco, G.allSites())); assert.equal(Math.round(r.eco.stock.metalli - m), 1200); assert.equal(r.eco.sites['1:0'].s, 0);
 });
+test('site id gives the same kind as its index', () => { for (let i = 0; i < B.SITES; i++) assert.equal(B.idKind('1:' + i), B.siteKind(i)); });
