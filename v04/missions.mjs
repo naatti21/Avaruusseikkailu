@@ -78,9 +78,15 @@ function aim(m) {
 }
 function finish(m, stars) { m.over = true; m.stars = stars; return stars ? 'done' : 'fail'; }
 export const timeLeft = m => Math.max(0, m.limit - m.t);
-// Where a crate dropped now would land. Writes [x, z] to out.
+const fallY = (y0, v0, t) => y0 + v0 * t - GRAV * t * t / 2;
+// Where a crate dropped now would first touch the ground. Writes [x, z] to out. Walks the same path as the crate,
+// in strides that shorten near the ground so that a ridge on the way is not jumped over.
 export function impact(S, ground, out) {
-  const vx = S.f[0] * S.speed, vz = S.f[2] * S.speed, vy = S.f[1] * S.speed; let g = ground(S.x, S.z), t = 0; for (let i = 0; i < 5; i++) { t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * GRAV * Math.max(0, S.y - g)))) / GRAV; g = ground(S.x + vx * t, S.z + vz * t); } out[0] = S.x + vx * t; out[1] = S.z + vz * t; return out;
+  const vx = S.f[0] * S.speed, vz = S.f[2] * S.speed, v0 = S.f[1] * S.speed, y0 = S.y - 3;
+  let t = 0, h = y0 - ground(S.x, S.z), last = 0;
+  for (let i = 0; i < 160 && h > 0; i++) { last = t; t += Math.max(.06, Math.min(.6, h / (3 * (S.speed + GRAV * t + 40)))); h = fallY(y0, v0, t) - ground(S.x + vx * t, S.z + vz * t); }
+  for (let i = 0; i < 6 && h <= 0; i++) { const m = (last + t) / 2; if (fallY(y0, v0, m) - ground(S.x + vx * m, S.z + vz * m) > 0) last = m; else t = m; }
+  out[0] = S.x + vx * t; out[1] = S.z + vz * t; return out;
 }
 export function release(m, S) { const c = m.crate; if (m.type !== 'drop' || c.on || m.over || m.n >= 3) return false; c.on = true; c.x = S.x; c.y = S.y - 3; c.z = S.z; c.vx = S.f[0] * S.speed; c.vy = S.f[1] * S.speed; c.vz = S.f[2] * S.speed; return true; }
 
