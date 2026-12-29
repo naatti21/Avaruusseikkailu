@@ -94,7 +94,8 @@ export function sample(x, y, out = {}) {
   out.h = h; out.lake = lake; out.lava = lava; out.land = land; out.wi = wi; out.wc = wc; out.wk = wk; out.wv = wv; out.wg = wg;
   return out;
 }
-export const height = (x, y) => sample(x, y).h;
+const HS = {};                       // reused: height() runs many times a frame
+export const height = (x, y) => sample(x, y, HS).h;
 // Solid ground under the ship: water and the frozen lake count as a surface.
 export const ground = (x, y) => Math.max(height(x, y), 0);
 export function cloud(x, y, t) {
