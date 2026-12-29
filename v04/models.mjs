@@ -28,12 +28,14 @@ const oval = (z, w, t, b, y = 0, e = 2.4, n = 22) => Array.from({length: n}, (_,
 const foil = (x, y, z0, z1, th) => [[0, 0], [.12, .75], [.35, 1], [.7, .6], [1, .08], [1, -.05], [.7, -.35], [.35, -.5], [.12, -.4]].map(([u, v]) => [x, y + v * th, z0 + (z1 - z0) * u]);
 
 // Ship material: panel seams, uneven plates and soot are computed from the position, so no texture is loaded.
-function hullMat(env, o) {
+function hullMat(env, o, paint) {
   const m = new THREE.MeshStandardMaterial({vertexColors: true, metalness: .42, roughness: .36, envMap: env, side: THREE.DoubleSide, ...o});
   m.onBeforeCompile = sh => {
+    if (paint) Object.assign(sh.uniforms, paint);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vO;float ph(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5);}`).replace('#include <color_fragment>', `#include <color_fragment>
+varying vec3 vO;uniform vec3 uPm,uPa,uPs;float ph(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5);}`).replace('#include <color_fragment>', `#include <color_fragment>
+ if(vColor.r>.6&&vColor.b<.1)diffuseColor.rgb=uPa;else if(vColor.b>.2&&vColor.r<.05)diffuseColor.rgb=uPs;else if(vColor.r>.6&&uPm.r>=0.)diffuseColor.rgb=uPm;
  {vec3 g=vO*vec3(1.15,.0,.62)+vec3(.5,0.,.13);float row=floor(g.z);g.x+=ph(vec3(row,3.,1.))*.7;vec3 c=floor(g);vec2 e=abs(fract(g.xz)-.5);float aw=max((fwidth(g.x)+fwidth(g.z))*.45,.008);
  float seam=smoothstep(.5-.022-aw,.5-.006,max(e.x,e.y))*smoothstep(.3,.05,aw);float tone=ph(c);diffuseColor.rgb*=.86+.26*tone;diffuseColor.rgb*=1.-.62*seam;
  float soot=smoothstep(1.5,6.2,vO.z)*(.5+.5*ph(floor(vO*vec3(7.,1.,1.4))));diffuseColor.rgb*=1.-.42*soot;}`)
@@ -52,7 +54,7 @@ export function flame(U, r) {
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 40; return o;
 }
 export function ship(env, U) {
-  const solid = hullMat(env), root = new THREE.Group(), kit = () => new Kit(), done = k => { const g = k.done(); g.children.forEach(c => { if (c.material === mats.solid) c.material = solid; }); return g; };
+  const paint = {uPm: {value: [-1, 0, 0]}, uPa: {value: [1, .245, .014]}, uPs: {value: [.011, .2, .283]}}, solid = hullMat(env, null, paint), root = new THREE.Group(), kit = () => new Kit(), done = k => { const g = k.done(); g.children.forEach(c => { if (c.material === mats.solid) c.material = solid; }); return g; };
   const W = hex(0xc9d2d8), G = hex(0x59666f), D = hex(0x262d34), B = hex(0x14181d), O = hex(0xff6a12), T2 = hex(0x0f5e74), k = kit(), sx = [1, -1];
   // Fuselage: needle nose, shoulders over the intakes, broad engine deck.
   k.add(loft([oval(-10.6, .03, .03, .03, -.32), oval(-9.6, .24, .15, .16, -.29), oval(-7.8, .56, .38, .32, -.2), oval(-5.6, .92, .72, .5, -.08, 2.4), oval(-3.4, 1.2, .95, .62, 0, 2.6), oval(-1.2, 1.5, .92, .7, 0, 3), oval(1.4, 1.85, .84, .72, 0, 3.6), oval(3.6, 1.95, .74, .68, 0, 4), oval(5.0, 1.7, .6, .55, 0, 4), oval(5.1, .4, .3, .3, 0, 4)]), W);
@@ -110,8 +112,24 @@ export function ship(env, U) {
     for (const p of A.petals) p.scale.x = p.scale.y = .9 + th * .06 + bo * .16; for (const f of A.flames) { f.material.uniforms.uT.value = th; f.material.uniforms.uB.value = bo; f.visible = th > .02 || bo > .02; }
     for (const f of A.lift) { f.visible = ho > .05; f.material.uniforms.uT.value = ho * .28; } A.gear.visible = gearDown;
   };
-  root.userData.tips = A.tips; root.userData.mats = [solid]; return root;
+  root.userData.tips = A.tips; root.userData.mats = [solid]; root.userData.paint = p => { paint.uPm.value = p.main || [-1, 0, 0]; paint.uPa.value = p.acc; paint.uPs.value = p.sec; }; return root;
 }
+
+// Sky whale: a slow giant with a beating tail and glowing flanks. Nose towards -z, about 190 m long.
+export function whale() {
+  const g = new THREE.Group(), top = hex(0x7d97b4), belly = hex(0xf0f2f4), gl = [.45, .9, 1], seg = (parent, z, rings, lights) => {
+    const o = new THREE.Group(), k = new Kit(); o.position.z = z; parent.add(o); k.add(loft(rings), top); k.add(loft(rings.map(q => q.map(([x, y, zz]) => [x * .93, y > -.5 ? -.5 : y * 1.02 - .3, zz]))), belly);
+    for (const [x, y, zz, s] of lights) for (const m of [1, -1]) k.lit(new THREE.SphereGeometry(s, 8, 6), gl, x * m, y, zz); o.add(k.done()); return o; };
+  const body = seg(g, 0, [oval(-92, 1, 1, 1, -4), oval(-86, 13, 8, 9, -3), oval(-70, 23, 16, 17, -1), oval(-45, 29, 22, 22), oval(-15, 28, 22, 21), oval(12, 23, 18, 17), oval(30, 18, 14, 13)], [[21, 5, -66, 2.4], [28.5, 3, -44, 1.6], [28.8, 3, -30, 1.6], [28.5, 3, -16, 1.6], [26, 3, -2, 1.5], [23, 3, 12, 1.4]]);
+  const t1 = seg(body, 28, [oval(0, 18.3, 14.3, 13.3), oval(22, 12, 10, 9), oval(38, 8, 7, 6)], [[15.5, 2, 9, 1.3], [12, 2, 21, 1.1]]), t2 = seg(t1, 36, [oval(0, 8.3, 7.3, 6.3), oval(18, 4.5, 4.5, 4), oval(30, 2, 2, 2)], [[5.5, 1, 14, .9]]);
+  const fl = new THREE.Group(), fk = new Kit(); fl.position.z = 27; t2.add(fl); for (const s of [1, -1]) fk.add(loft([foil(0, 0, -4, 10, 1.6), foil(16 * s, 0, 2, 17, 1.3), foil(33 * s, 1, 16, 25, .5)]), top); fl.add(fk.done());
+  const fins = []; for (const s of [1, -1]) { const f = new THREE.Group(), k = new Kit(); f.position.set(25 * s, -8, -48); k.add(loft([foil(0, 0, -9, 12, 2.6), foil(28 * s, -4, 2, 20, 2), foil(58 * s, -6, 22, 32, .7)]), top); f.add(k.done()); body.add(f); fins.push(f); }
+  return {g, tick(t, v) { const w = t * (1.1 + v * .004), a = .16; body.rotation.x = Math.sin(w) * .035; t1.rotation.x = Math.sin(w - .7) * a; t2.rotation.x = Math.sin(w - 1.4) * a * 1.6; fl.rotation.x = Math.sin(w - 2.1) * a * 2.3; fins[0].rotation.z = Math.sin(w * .5) * .28 - .1; fins[1].rotation.z = -fins[0].rotation.z; }};
+}
+// Wreck of an escape pod, a supply crate and a falling capsule for the missions.
+export function pod() { const k = new Kit(); k.add(new THREE.CylinderGeometry(3.2, 5.4, 7, 12), C.white, 0, 3, 0, .3, 0, .25).add(new THREE.CylinderGeometry(5.5, 5.5, 1.4, 12), C.orange, .8, .2, -.8, .3, 0, .25).box(7, .2, 5, C.grey, 9, 1.4, 3, .2, .5, .1).box(2, 1.6, 2, C.sand, -7, .8, 4).box(1.5, 1.2, 1.5, C.orange, -8.5, .6, 1.5, 0, .6, 0); return k.done(); }
+export function crate() { const k = new Kit(); k.box(4, 4, 4, C.sand).box(4.2, .6, 4.2, C.orange).box(.6, 4.2, 4.2, C.orange); k.lit(new THREE.SphereGeometry(.5, 6, 5), [.6, 1, .5], 0, 2.4, 0); return k.done(); }
+export function capsule() { const k = new Kit(); k.add(new THREE.CylinderGeometry(4, 6, 9, 12), C.white).add(new THREE.SphereGeometry(6, 12, 6, 0, 6.2832, 1.57, 1.57), C.orange, 0, -4.4, 0).add(new THREE.CylinderGeometry(4.6, 4.6, 1, 12), C.dark, 0, 3, 0); for (let i = 0; i < 6; i++) k.lit(new THREE.SphereGeometry(.6, 6, 5), [1, .85, .4], Math.cos(i * 1.047) * 5.3, 0, Math.sin(i * 1.047) * 5.3); return k.done(); }
 
 const DEEP = 14;  // foundations reach below ground so slopes never show a gap
 // Each returns {g, tick?(t)}: a group whose origin is at ground level.

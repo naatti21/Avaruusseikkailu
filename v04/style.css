@@ -82,3 +82,12 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}
 @media (orientation:landscape) and (max-height:500px) and (max-width:760px){#res,#goal{left:calc(50% - 150px);width:270px}#res b{font-size:12px}#tgt{max-width:150px}}
 @media (min-width:800px) and (max-width:1020px) and (min-height:501px){#tgt{max-width:calc(50vw - 226px)}}
 #acts button[data-a=here]{font-size:13px;padding:8px 13px;background:rgba(10,20,28,.5)}
+#mis,#offer{position:fixed;left:8px;right:8px;max-width:420px;top:calc(env(safe-area-inset-top) + 126px);background:rgba(8,18,26,.72);border:1px solid rgba(220,240,255,.25);border-radius:10px;padding:6px 8px 6px 11px}
+#mis{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}#mis span{margin-left:auto;white-space:nowrap;color:#ffd27a;font-weight:600}#mis b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mis button{font-size:12px;padding:4px 8px}
+#offer p{margin:1px 0 0;font-size:12.5px;line-height:1.3;opacity:.9}.ofr{display:flex;gap:8px;align-items:center;margin-top:6px}.ofr span{margin-right:auto;font-size:13px;opacity:.85}.ofr button{font-size:14px;padding:6px 16px}
+#result{position:fixed;left:50%;top:27%;transform:translateX(-50%);width:min(88vw,360px);text-align:center;pointer-events:none;text-shadow:0 1px 4px #000,0 0 12px rgba(0,0,0,.6);animation:rs .5s ease-out}@keyframes rs{from{opacity:0;transform:translateX(-50%) scale(1.25)}}
+#rsS{font-size:44px;line-height:1;color:#ffd27a;letter-spacing:.08em}#rsT{font-size:18px}#result p{margin:3px 0 0;font-size:14px}
+#rankT{margin-bottom:2px}#paints{margin-top:4px}#paints .on{border-color:#ffd27a;color:#ffd27a}.tabs button{padding:6px 4px;font-size:14px}
+@media (min-width:800px){#mis,#offer{left:calc(50% - 210px);top:calc(env(safe-area-inset-top) + 54px)}}
+@media (orientation:landscape) and (max-height:500px){#mis,#offer{left:calc(50% - 170px);right:auto;width:340px;top:50px}#offer p{font-size:12px}#result{top:34%}}
+@media (orientation:landscape) and (max-height:500px) and (max-width:760px){#mis,#offer{left:calc(50% - 150px);width:270px}}

@@ -1,0 +1,131 @@
+// Avaruusseikkailu 0.4: short missions that give flying a reason. Pure rules (no DOM, no three.js).
+// Five kinds, each asking for a different skill. No fighting, and failing costs nothing but the reward.
+export const TYPES = {
+  rescue: {name: 'Pelastus', what: 'Laskeudu hätäpaikalle, ota lentäjä kyytiin ja vie hänet tukikohtaan ennen kuin happi loppuu.', col: '#ff8a7a'},
+  gates: {name: 'Porttirata', what: 'Lennä porttien läpi järjestyksessä. Aika käynnistyy ensimmäisestä portista. Ohi lennetystä portista tulee 4 sekuntia lisää.', col: '#7ad4ff'},
+  catch: {name: 'Putoavat kapselit', what: 'Satelliitti hajosi. Nappaa kapselit ilmasta ennen kuin ne osuvat maahan.', col: '#ffd27a'},
+  drop: {name: 'Tarkkuuspudotus', what: 'Pudota tarvikelaatikko kolmeen maaliin lennosta. Valorengas maassa näyttää, mihin laatikko osuisi nyt.', col: '#b7f07a'},
+  whale: {name: 'Taivasvalas', what: 'Pysy valaan lähellä, kunnes mittaus on valmis. Se kiihdyttää, kun tulet liian lähelle.', col: '#c9a4ff'},
+};
+export const ORDER = ['gates', 'catch', 'rescue', 'drop', 'whale'];
+export const RANKS = [{at: 0, name: 'Lentäjä'}, {at: 5, name: 'Luotsi'}, {at: 14, name: 'Tiedustelija'}, {at: 28, name: 'Kapteeni'}, {at: 48, name: 'Legenda'}];
+export const PAINTS = [{name: 'Kuura', main: null, acc: [1, .245, .014], sec: [.011, .2, .283]}, {name: 'Revontuli', main: [.05, .10, .12], acc: [.05, .95, .45], sec: [.02, .35, .30]}, {name: 'Aurinko', main: [.85, .50, .06], acc: [.10, .10, .12], sec: [.75, .72, .66]}, {name: 'Karpalo', main: [.45, .015, .03], acc: [.9, .85, .8], sec: [.12, .01, .015]}, {name: 'Legenda', main: [.62, .42, .12], acc: [.04, .04, .05], sec: [.95, .8, .45]}];
+const NAMES = ['Aino, geologi', 'Eero, mekaanikko', 'Saimi, lääkäri', 'Onni, kartoittaja', 'Lempi, biologi', 'Väinö, kaivosmies', 'Helmi, tähtitieteilijä', 'Toivo, radisti', 'Impi, kemisti', 'Urho, rakentaja', 'Kerttu, säätutkija', 'Arvo, lennokkimies'];
+export const CREW_MAX = NAMES.length, CREW_BONUS = .05;
+export const crewName = i => NAMES[i % NAMES.length];
+export const R_GATE = 52, R_CATCH = 120, R_WHALE = 300, WHALE_NEED = 20, FALL = 58, GRAV = 22, R_BOARD = 95, R_BASE = 260;
+
+// ---------- Progress (saved) ----------
+export const fresh = () => ({xp: 0, crew: 0, seed: 1, paint: 0, done: {}, best: {}});
+export const rank = p => { let r = 0; for (let i = 0; i < RANKS.length; i++) if (p.xp >= RANKS[i].at) r = i; return r; };
+export const boost = p => 1 + p.crew * CREW_BONUS;      // production of every mine
+export function unpack(d) {
+  const p = fresh(); if (!d || typeof d !== 'object') return p; const n = (v, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(0, Math.floor(v))) : 0;
+  p.xp = n(d.xp, 1e6); p.crew = n(d.crew, CREW_MAX); p.seed = n(d.seed, 1e9) || 1; p.paint = Math.min(n(d.paint, PAINTS.length - 1), rank(p));
+  for (const t of ORDER) { const a = n(d.done && d.done[t], 1e6), b = n(d.best && d.best[t], 3); if (a) p.done[t] = a; if (b) p.best[t] = b; } return p;
+}
+function rng(seed) { let s = seed * 2654435761 >>> 0; return () => { s = s + 0x6D2B79F5 >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- Offers ----------
+// env: {sample(x,z) -> {h, lava}, ground(x,z), bases: [{x,z}], free(x,z) -> bool}
+// Nearest level, dry, lava-free ground to a point, or null.
+export function findLand(env, x0, z0, reach = 1500) {
+  for (let i = 0; i < 120; i++) { const a = i * 2.4, r = Math.sqrt(i / 120) * reach, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r, s = env.sample(x, z), h = s.h; if (h < 6 || s.lava > .02 || !env.free(x, z)) continue;
+    if (Math.max(Math.abs(env.sample(x + 10, z).h - h), Math.abs(env.sample(x - 10, z).h - h), Math.abs(env.sample(x, z + 10).h - h), Math.abs(env.sample(x, z - 10).h - h)) < 2.6) return {x, z}; }
+  return null;
+}
+// Three missions of different kinds around the ship. A rescue needs a base to bring the pilot to.
+export function offers(p, env, x, z, yaw, world = 170000) {
+  const out = [], base = env.bases.length > 0;
+  for (let k = 0; k < ORDER.length && out.length < 3; k++) {
+    const n = p.seed + k, type = ORDER[n % ORDER.length]; if (type === 'rescue' && !base) continue; const rnd = rng(n);
+    for (let t = 0; t < 14; t++) {
+      const a = yaw + (rnd() - .5) * (1.6 + t * .4), d = 2600 + rnd() * 2600 + (type === 'rescue' ? 2500 : 0) + t * 200, q = findLand(env, x - Math.sin(a) * d, z - Math.cos(a) * d, 900);
+      if (!q || Math.hypot(q.x, q.z) > world) continue; if (type === 'rescue' && env.bases.some(b => Math.hypot(b.x - q.x, b.z - q.z) < 1200)) continue;
+      out.push({type, seed: n, x: q.x, z: q.z, name: TYPES[type].name, col: TYPES[type].col}); break;
+    }
+  }
+  return out;
+}
+
+// ---------- A mission in progress ----------
+export function start(o, p, env, S) {
+  const rk = rank(p), rnd = rng(o.seed + 77), m = {type: o.type, name: o.name, col: o.col, t: 0, limit: 0, phase: 0, n: 0, total: 0, ok: 0, stars: 0, over: false, tx: o.x, ty: 0, tz: o.z, label: o.name, score: 0, pen: 0};
+  if (o.type === 'gates') {
+    const g = m.gates = [], cnt = 10 + Math.min(4, rk); let x = o.x, z = o.z, h = Math.atan2(-(o.x - S.x), -(o.z - S.z)), len = 0;
+    for (let i = 0; i < cnt; i++) { g.push({x, z, y: env.ground(x, z) + 60 + rnd() * 90, nx: 0, ny: 0, nz: 0, state: 0}); h += (rnd() - .5) * (1 + rk * .12); const L = 640 + rnd() * 280, mx = x - Math.sin(h) * L, mz = z - Math.cos(h) * L; g[i].y = Math.max(g[i].y, env.ground((x + mx) / 2, (z + mz) / 2) + 60); x = mx; z = mz; }
+    // No steeper than a ship can follow: raise the low neighbours.
+    for (let i = 1; i < cnt; i++) g[i].y = Math.max(g[i].y, g[i - 1].y - 230); for (let i = cnt - 2; i >= 0; i--) g[i].y = Math.max(g[i].y, g[i + 1].y - 230);
+    for (let i = 0; i < cnt; i++) { const a = g[Math.max(0, i - 1)], b = g[Math.min(cnt - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l = Math.hypot(dx, dy, dz); g[i].nx = dx / l; g[i].ny = dy / l; g[i].nz = dz / l; if (i) len += Math.hypot(g[i].x - g[i - 1].x, g[i].y - g[i - 1].y, g[i].z - g[i - 1].z); }
+    m.total = cnt; m.gold = len / 560; m.silver = len / 400; m.limit = len / 170;
+  } else if (o.type === 'catch') {
+    const c = m.caps = [], cnt = 4 + Math.min(3, rk); for (let i = 0; i < cnt; i++) { const a = rnd() * 6.283, r = 500 + rnd() * 1500, x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r; c.push({x, z, y: env.ground(x, z) + 1900 + i * 620 + rnd() * 300, state: 0, ph: rnd() * 6.283}); } m.total = cnt; m.limit = 400;
+  } else if (o.type === 'drop') {
+    const c = m.spots = []; let x = o.x, z = o.z, h = Math.atan2(-(o.x - S.x), -(o.z - S.z)); for (let i = 0; i < 3; i++) { const q = findLand(env, x, z, 1000) || {x, z}; c.push({x: q.x, z: q.z, y: env.ground(q.x, q.z), pts: 0, state: 0}); h += (rnd() - .5) * 1.7; const L = 1700 + rnd() * 900; x = q.x - Math.sin(h) * L; z = q.z - Math.cos(h) * L; }
+    m.total = 3; m.limit = 210; m.crate = {on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0};
+  } else if (o.type === 'whale') { m.whale = {x: o.x, z: o.z, y: env.ground(o.x, o.z) + 420, h: Math.atan2(-(o.x - S.x), -(o.z - S.z)) + 1.2, v: 170, pitch: 0, t: rnd() * 60}; m.total = WHALE_NEED; m.limit = 170 - rk * 10; }
+  else {
+    let b = env.bases[0]; for (const q of env.bases) if (Math.hypot(q.x - o.x, q.z - o.z) < Math.hypot(b.x - o.x, b.z - o.z)) b = q; m.site = {x: o.x, z: o.z, y: env.ground(o.x, o.z)}; m.base = {x: b.x, z: b.z, y: env.ground(b.x, b.z)};
+    const d = Math.hypot(o.x - S.x, o.z - S.z) + Math.hypot(b.x - o.x, b.z - o.z); m.limit = 75 + d / (150 + rk * 12); m.total = 2;
+  }
+  aim(m); return m;
+}
+// What the marker points at.
+function aim(m) {
+  if (m.type === 'gates') { const g = m.gates[Math.min(m.n, m.total - 1)]; m.tx = g.x; m.ty = g.y; m.tz = g.z; m.label = 'Portti ' + (m.n + 1) + '/' + m.total; }
+  else if (m.type === 'drop') { const g = m.spots[Math.min(m.n, 2)]; m.tx = g.x; m.ty = g.y + 10; m.tz = g.z; m.label = 'Maali ' + (m.n + 1) + '/3'; }
+  else if (m.type === 'rescue') { const g = m.phase ? m.base : m.site; m.tx = g.x; m.ty = g.y + 25; m.tz = g.z; m.label = m.phase ? 'Vie tukikohtaan' : 'Hätäpaikka'; }
+}
+function finish(m, stars) { m.over = true; m.stars = stars; return stars ? 'done' : 'fail'; }
+export const timeLeft = m => Math.max(0, m.limit - m.t);
+// Where a crate dropped now would land. Writes [x, z] to out.
+export function impact(S, ground, out) {
+  const vx = S.f[0] * S.speed, vz = S.f[2] * S.speed, vy = S.f[1] * S.speed; let g = ground(S.x, S.z), t = 0; for (let i = 0; i < 5; i++) { t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * GRAV * Math.max(0, S.y - g)))) / GRAV; g = ground(S.x + vx * t, S.z + vz * t); } out[0] = S.x + vx * t; out[1] = S.z + vz * t; return out;
+}
+export function release(m, S) { const c = m.crate; if (m.type !== 'drop' || c.on || m.over || m.n >= 3) return false; c.on = true; c.x = S.x; c.y = S.y - 3; c.z = S.z; c.vx = S.f[0] * S.speed; c.vy = S.f[1] * S.speed; c.vz = S.f[2] * S.speed; return true; }
+
+// One frame. px, py, pz: where the ship was a frame ago. Returns '' or what happened. No allocations except when a label changes.
+export function step(m, S, px, py, pz, ground, dt) {
+  if (m.over) return '';
+  if (m.type !== 'gates' || m.n > 0) m.t += dt;
+  if (m.type === 'gates') {
+    const g = m.gates[m.n], d0 = (px - g.x) * g.nx + (py - g.y) * g.ny + (pz - g.z) * g.nz, d1 = (S.x - g.x) * g.nx + (S.y - g.y) * g.ny + (S.z - g.z) * g.nz; let ev = '';
+    if (d0 < 0 && d1 >= 0) {
+      const k = d0 / (d0 - d1), x = px + (S.x - px) * k - g.x, y = py + (S.y - py) * k - g.y, z = pz + (S.z - pz) * k - g.z, r2 = x * x + y * y + z * z;
+      if (r2 < R_GATE * R_GATE) { g.state = 1; m.ok++; ev = 'gate'; } else if (m.n > 0 && r2 < 900 * 900) { g.state = 2; m.pen += 4; ev = 'miss'; }
+      if (ev) { m.n++; if (m.n >= m.total) { const t = m.score = m.t + m.pen; return finish(m, m.ok < m.total / 2 ? 0 : t <= m.gold ? 3 : t <= m.silver ? 2 : 1); } aim(m); }
+    }
+    return m.t + m.pen > m.limit ? finish(m, 0) : ev;
+  }
+  if (m.type === 'catch') {
+    let near = null, nd = 1e18, ev = ''; for (let i = 0; i < m.total; i++) { const c = m.caps[i]; if (c.state) continue; c.y -= FALL * dt; c.x += Math.sin(m.t * .7 + c.ph) * 9 * dt; const d = (c.x - S.x) ** 2 + (c.y - S.y) ** 2 + (c.z - S.z) ** 2;
+      if (d < R_CATCH * R_CATCH) { c.state = 1; m.ok++; m.n++; ev = 'caught'; continue; } if (c.y < ground(c.x, c.z) + 2) { c.state = 2; m.n++; ev = 'lost'; continue; } if (d < nd) { nd = d; near = c; } }
+    if (near) { m.tx = near.x; m.ty = near.y; m.tz = near.z; return ev; } const miss = m.total - m.ok; return finish(m, !m.ok ? 0 : !miss ? 3 : miss === 1 ? 2 : 1);
+  }
+  if (m.type === 'drop') {
+    const c = m.crate; if (c.on) { c.vy -= GRAV * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; const h = ground(c.x, c.z); if (c.y <= h) { c.y = h; c.on = false; const g = m.spots[m.n], d = Math.hypot(c.x - g.x, c.z - g.z); m.score = d; g.pts = d < 40 ? 3 : d < 100 ? 2 : d < 220 ? 1 : 0; g.state = 1; m.ok += g.pts; m.n++; if (m.n >= 3) return finish(m, m.ok >= 8 ? 3 : m.ok >= 5 ? 2 : m.ok >= 1 ? 1 : 0); aim(m); return g.pts ? 'hit' : 'off'; } }
+    return m.t > m.limit ? finish(m, m.ok >= 5 ? 2 : m.ok >= 1 ? 1 : 0) : '';
+  }
+  if (m.type === 'whale') {
+    const w = m.whale; w.t += dt; const dx = S.x - w.x, dy = S.y - w.y, dz = S.z - w.z, d = Math.hypot(dx, dy, dz), close = d < R_WHALE;
+    w.v += ((d < 110 ? 330 : close ? 235 : d > 1400 ? 120 : 185) - w.v) * Math.min(1, dt * .8); w.h += (Math.sin(w.t * .23) * .22 + Math.sin(w.t * .61) * .12) * dt;
+    if (w.x * w.x + w.z * w.z > 165000 ** 2) w.h = Math.atan2(w.x, w.z);
+    const vx = -Math.sin(w.h) * w.v, vz = -Math.cos(w.h) * w.v, want = Math.max(ground(w.x, w.z), ground(w.x + vx * 2.5, w.z + vz * 2.5)) + 330 + 190 * Math.sin(w.t * .31), vy = Math.max(-70, Math.min(90, (want - w.y) * .5)); w.x += vx * dt; w.z += vz * dt; w.y += vy * dt; w.pitch += (Math.atan2(vy, w.v) - w.pitch) * Math.min(1, dt * 2);
+    m.tx = w.x; m.ty = w.y; m.tz = w.z; m.near = close; if (close) { m.score += dt; if (m.score >= WHALE_NEED) return finish(m, m.t < m.limit * .35 ? 3 : m.t < m.limit * .62 ? 2 : 1); } return m.t > m.limit ? finish(m, 0) : '';
+  }
+  const g = m.phase ? m.base : m.site;
+  if (S.landed && Math.hypot(S.x - g.x, S.z - g.z) < (m.phase ? R_BASE : R_BOARD)) {
+    if (m.phase) return finish(m, m.t < m.limit * .6 ? 3 : m.t < m.limit * .8 ? 2 : 1);
+    m.score += dt; if (m.score > 1.6) { m.phase = 1; m.n = 1; aim(m); return 'board'; }
+  }
+  return m.t > m.limit ? finish(m, 0) : '';
+}
+
+// Books the result into the progress. Returns {kind, n, rankUp, crew}.
+export function reward(p, m, kinds) {
+  const before = rank(p), out = {kind: kinds[p.seed % kinds.length], n: 0, rankUp: false, crew: ''}; p.seed++; if (!m.stars) return out;
+  out.n = m.stars * (30 + before * 12); p.xp += m.stars; p.done[m.type] = (p.done[m.type] || 0) + 1; p.best[m.type] = Math.max(p.best[m.type] || 0, m.stars);
+  if (m.type === 'rescue' && p.crew < CREW_MAX) out.crew = crewName(p.crew++); out.rankUp = rank(p) > before; return out;
+}
+export const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+export const starText = n => '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);

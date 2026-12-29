@@ -9,6 +9,7 @@ import * as L from './life.mjs';
 import * as M from './models.mjs';
 import * as A from './audio.mjs';
 import * as F from './flight.mjs';
+import * as Y from './missions.mjs';
 const SKY = K.SKY;
 const THREE = window.THREE;
 const $ = id => document.getElementById(id);
@@ -374,7 +375,7 @@ let archInfo = null;
 // ---------- State ----------
 let state = G.initialState();
 try { const raw = localStorage.getItem(G.STORE); if (raw) state = G.restore(raw); } catch {}
-const S = {...F.newAxes(), loop: 0, over: false, sink: 0, grab: 0, landT: 0, hover: 0, steer: 0, up: 0, right: 0, x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
+const S = {...F.newAxes(), loop: 0, over: false, sink: 0, grab: 0, landT: 0, rise: 0, lift: 0, exit: 0, hover: 0, steer: 0, up: 0, right: 0, x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
   landed: false, scan: 0, scanId: null, low: 0, lastAlt: state.pos.y, archSide: 0, auto: null, pad: false, near: null, nearD: 1e9, drill: 0, day: .06, scanCd: 0, shake: 0, heat: 0, t: 0, bump: 0};
 F.orient(S, S.yaw, S.pitch);
 const camP = new THREE.Vector3(S.x, S.y + 6, S.z + 20);
@@ -430,14 +431,14 @@ let cardOpen = false;
 function showCard(title, text) { $('cardT').textContent = title; $('cardP').textContent = text; $('card').hidden = false; cardOpen = true; }
 function maybeFinale() { if (G.complete(state) && !state.finaleShown) { state = {...state, finaleShown: true}; persist(); showCard('Signaali', G.FINALE); return true; } return false; }
 $('cardX').addEventListener('click', () => { $('card').hidden = true; cardOpen = false; maybeFinale(); });
-function tab(n) { for (const t of ['sites', 'story']) { $('t-' + t).hidden = t !== n; $('b-' + t).classList.toggle('on', t === n); } }
-for (const t of ['sites', 'story']) $('b-' + t).addEventListener('click', () => tab(t));
+function tab(n) { for (const t of ['mis', 'sites', 'story']) { $('t-' + t).hidden = t !== n; $('b-' + t).classList.toggle('on', t === n); } }
+for (const t of ['mis', 'sites', 'story']) $('b-' + t).addEventListener('click', () => tab(t));
 function toggleLog() { if (mode !== 'fly' || panelOpen()) return; const l = $('log'); l.hidden = !l.hidden; if (!l.hidden) renderLog(); }
 $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('click', toggleLog); $('tgt').addEventListener('click', toggleLog);
 const invLabel = () => { $('inv').textContent = invert ? 'Nokka ylös: veto alas (käänteinen)' : 'Nokka ylös: työntö ylös'; };
 $('inv').addEventListener('click', () => { invert = !invert; invLabel(); try { localStorage.setItem('avaruus-v04-invert', invert ? '1' : '0'); } catch {} });
 invLabel();
-$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); F.orient(S, 0, G.START.pitch); loadPlanet(); goalDirty(); persist(); renderLog(); });
+$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, rise: 0, auto: null}); F.orient(S, 0, G.START.pitch); loadPlanet(); goalDirty(); persist(); renderLog(); });
 let resetArmed = -1e9;
 function confirmReset() { if (performance.now() - resetArmed < 4000) return true; resetArmed = performance.now(); $('reset').textContent = 'Paina uudelleen: kaikki löydöt nollataan'; setTimeout(() => $('reset').textContent = 'Aloita alusta', 4000); return false; }
 let mapBase = null;
@@ -480,7 +481,7 @@ function renderLog() {
   drawMap();
   const tgt = G.nextTarget(state, S.x, S.z);
   $('list').innerHTML = '';
-  renderSites();
+  renderSites(); renderMissions();
   LM.forEach((l, i) => {
     const li = document.createElement('li'), f = G.isFound(state, l.id);
     li.className = (f ? 'found' : '') + (tgt && tgt.id === l.id ? ' sel' : '');
@@ -502,7 +503,7 @@ const ctx = () => ({planet: state.planet, plans: plans(), last: state.planet ===
 const siteById = id => siteList.find(s => s.id === id) || null;
 const grow = [];      // modules rising out of the ground: {o, t}
 function loadPlanet() {
-  T.setPlanet(state.planet); K.setLook(state.planet); mapBase = null; grow.length = 0; S.near = S.auto = null; S.pad = false; meteor = null; if (meteorM) meteorM.visible = false;
+  T.setPlanet(state.planet); K.setLook(state.planet); mapBase = null; grow.length = 0; offerList = []; hideOffer(); clearMission(); applyPaint(); S.near = S.auto = null; S.pad = false; meteor = null; if (meteorM) meteorM.visible = false;
   LM = G.landmarksOf(state.planet); buildLandmarks(); landCols = colliders.length; siteProps.clear();
   siteList = lists[state.planet];
   for (const s of siteList) { s.siteName = B.siteName(s); s.baseName = B.baseName(s); s.landLabel = 'Laskeudu: ' + B.KIND[s.kind].name.toLowerCase(); } planStale = true;
@@ -557,8 +558,8 @@ $('scan').addEventListener('click', scan);
 
 // Autopilot: brings the ship to the landing plate of a site, or to a level spot ahead. A thumb resting on the
 // stick does not cancel it; pushing the stick all the way for a moment does.
-const groundR = (x, z) => T.ground(x, z) + L.rockTop(x, z);
-function autoTo(x, z, floor, yaw, pad) { S.auto = {x, z, floor, yaw, pad, vx: S.f[0] * S.speed, vy: S.f[1] * S.speed, vz: S.f[2] * S.speed}; S.landed = false; S.boost = false; S.grab = 0; S.loop = 0; A.play('servo', .5); }
+const groundR = (x, z) => { const g = T.ground(x, z); let h = g + L.rockTop(x, z); for (let i = 0; i < colliders.length; i++) { const c = colliders[i]; if (c.k !== 'cyl') continue; const dx = c.x - x, dz = c.z - z, w = c.r + 16; if (dx * dx + dz * dz < w * w && c.y1 + 8 > h) h = c.y1 + 8; } return h; };
+function autoTo(x, z, floor, yaw, pad) { S.auto = {x, z, floor, yaw, pad, vx: S.f[0] * S.speed, vy: S.f[1] * S.speed, vz: S.f[2] * S.speed}; S.landed = false; S.rise = 0; S.boost = false; S.grab = 0; S.loop = 0; A.play('servo', .5); }
 function autoland() { const s = S.near; if (!s) return; const base = B.isBase(B.at(state.eco, s.id)); autoTo(s.x + M.SPOT.plate[0], s.z + M.SPOT.plate[1], base ? 2.75 : 2.1, 0, base); }
 // Level, dry, lava-free ground nearest to where the ship is heading.
 function landHere() {
@@ -574,12 +575,18 @@ function autoStep(dt) {
   if (done) { S.auto = null; S.pad = a.pad; touchdown(); }
 }
 function touchdown() { S.landed = true; S.landT = 0; S.sink = 0; S.hover = 0; S.thr = 0; S.speed = 0; A.play('thud', .8); A.play('servo', .4, .8, .25); S.shake = .35; $('warn').hidden = true; earn('land'); persist(); if (S.near && S.nearD < 260 && !B.isBase(B.at(state.eco, S.near.id))) note('Käsin louhinta käynnissä. Rakenna kaivos, niin työ jatkuu ilman sinua.', 4); }
-function takeoff() { if (!S.landed) return; S.landed = false; S.pad = false; F.orient(S, S.yaw, .3); S.thr = Math.max(.45, S.thr); S.y += 4; S.hover = 1; A.play('ignite', .5, 1.15); A.play('servo', .4, 1.15); }
+function takeoff() {
+  if (!S.landed) return; S.landed = false; S.pad = false; S.thr = Math.max(.45, S.thr); S.hover = 1; S.lift = 0; A.play('ignite', .5, 1.15); A.play('servo', .4, 1.15);
+  // Straight up first, clear of everything standing nearby.
+  const g = T.ground(S.x, S.z); let top = Math.max(g + 70, L.rockTop(S.x, S.z) + g); for (const c of colliders) if (Math.hypot(c.x - S.x, c.z - S.z) < 190 + (c.r || 0)) top = Math.max(top, (c.k === 'arch' ? c.y + c.R + c.r : c.y1) + 22); S.rise = Math.min(top, S.y + 420);
+  // While rising, turn to the nearest heading with nothing tall in the way.
+  S.exit = S.yaw; for (let i = 0; i < 24; i++) { const y = S.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .27; let ok = true; for (let d = 80; d < 2000 && ok; d += 60) ok = groundR(S.x - Math.sin(y) * d, S.z - Math.cos(y) * d) < S.rise + d * .12 - 12; if (ok) { S.exit = y; break; } }
+}
 
 // Falling meteors: a short-lived bonus somewhere near.
 let meteor = null, meteorT = 70; let meteorM = null;
 function meteorStep(dt) {
-  if (!meteor) { meteorT -= dt; if (meteorT > 0 || S.y > 9000 || S.landed) return;
+  if (!meteor) { meteorT -= dt; if (meteorT > 0 || S.y > 9000 || S.landed || mis) return;
     meteorT = 150 + Math.random() * 90; const a = S.yaw + (Math.random() - .5) * 1.6, d = 5000 + Math.random() * 3500, x = S.x - Math.sin(a) * d, z = S.z - Math.cos(a) * d; if (Math.hypot(x, z) > G.WORLD - 1000 || T.height(x, z) < 5) { meteorT = 15; return; }
     meteor = {x, z, y: T.ground(x, z), t: 0, kind: B.KINDS[Math.floor(Math.random() * 4)], n: 40 + Math.floor(Math.random() * 5) * 10}; meteor.label = 'Meteori: ' + B.KIND[meteor.kind].name.toLowerCase();
     if (!meteorM) { meteorM = new THREE.Group(); const c = o => new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); const h = c(0xffe0b0); h.scale.set(150, 150, 1); meteorM.add(h); for (let i = 1; i < 14; i++) { const s = c(0xff7a30); s.scale.setScalar(130 - i * 7); s.material.opacity = .8 - i * .055; s.position.set(i * 62, i * 80, i * 24); meteorM.add(s); } scene.add(meteorM); }
@@ -622,20 +629,104 @@ function goalStep(dt) {
   const l = G.nextTarget(state, S.x, S.z); if (l) goalLandmark(l);
 }
 
+// ---------- Missions: view and flow (rules are in missions.mjs) ----------
+let mis = null, offerList = [], offer = null, offerT = 14, offerShow = 0, offerIx = 0, misDrawn = '', misHud = 0, resT = 0, missX = 0, missY = 0, missZ = 0;
+const MG = {on: true, x: 0, y: 0, z: 0, name: '', col: ''}, IMP = [0, 0], ZAX = new THREE.Vector3(0, 0, 1);
+const freeAt = (x, z) => { if (L.rockTop(x, z) > 0) return false; for (const c of colliders) if (Math.hypot(c.x - x, c.z - z) < 60 + (c.r || 0) + (c.R || 0)) return false; return true; };
+const misEnv = () => ({sample: (x, z) => T.sample(x, z, SMP), ground: T.ground, free: freeAt, bases: siteList.filter(s => B.isBase(B.at(state.eco, s.id))).map(s => ({x: s.x, z: s.z}))});
+function makeOffers() { offerList = Y.offers(state.mis, misEnv(), S.x, S.z, S.yaw); offerIx = 0; return offerList; }
+const offersStale = () => !offerList.length || Math.hypot(offerList[0].x - S.x, offerList[0].z - S.z) > 16000;
+function hideOffer() { offer = null; $('offer').hidden = true; }
+function showOffer() {
+  if (offersStale()) makeOffers(); if (!offerList.length) { offerT = 20; return; } offer = offerList[offerIx++ % offerList.length]; offerShow = 16;
+  $('ofT').textContent = 'Tehtävä: ' + offer.name; $('ofT').style.color = offer.col; $('ofP').textContent = Y.TYPES[offer.type].what; $('ofI').textContent = G.distLabel(Math.hypot(offer.x - S.x, offer.z - S.z)); $('offer').hidden = false; A.play('scan', .35, 1.5);
+}
+function startMission(o) {
+  hideOffer(); clearMission(); $('log').hidden = true; mis = Y.start(o, state.mis, misEnv(), S); missX = S.x; missY = S.y; missZ = S.z; misHud = 0; note(Y.TYPES[o.type].what, 6); A.play('find', .5, 1.4);
+  if (S.landed) takeoff(); buildMission();
+}
+function clearMission() { mis = null; for (const k in MV) MV[k].visible = false; $('mis').hidden = true; }
+function dropMission() { if (!mis) return; state.mis.seed++; offerList = []; offerT = 25; clearMission(); persist(); }
+$('ofY').addEventListener('click', () => { if (offer) startMission(offer); }); $('ofN').addEventListener('click', () => { hideOffer(); offerT = 40; }); $('misX').addEventListener('click', dropMission);
+// Everything a mission shows is built once and reused.
+const MV = {}; let gateM, capM, spotM, whaleM;
+{
+  const add = k => { const g = MV[k] = new THREE.Group(); g.visible = false; scene.add(g); return g; }, lit = (c, o = 1) => new THREE.MeshBasicMaterial({color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide});
+  const gg = add('gates'), tor = new THREE.TorusGeometry(Y.R_GATE, 3.2, 8, 40), disc = new THREE.CircleGeometry(Y.R_GATE, 32); gateM = []; for (let i = 0; i < 14; i++) { const g = new THREE.Group(), a = new THREE.Mesh(tor, new THREE.MeshBasicMaterial({color: 0x7ad4ff, transparent: true, fog: false})), b = new THREE.Mesh(disc, lit(0x7ad4ff, .12)); g.add(a, b); gg.add(g); gateM.push({g, a, b}); }
+  const cg = add('caps'), tail = new THREE.CylinderGeometry(9, 1.5, 260, 8, 1, true); capM = []; for (let i = 0; i < 7; i++) { const g = new THREE.Group(), s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xffb45a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})), t = new THREE.Mesh(tail, lit(0xff9a40, .32)); s.scale.set(130, 130, 1); t.position.y = 135; g.add(M.capsule(), s, t); cg.add(g); capM.push(g); }
+  const sg = add('spots'); spotM = []; for (let i = 0; i < 3; i++) { const g = new THREE.Group(), m = lit(0xb7f07a, .75); m.depthTest = false; for (const [a, b] of [[36, 41], [96, 100], [215, 220]]) { const q = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), m); q.rotation.x = -Math.PI / 2; g.add(q); } const c = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 700, 8, 1, true), lit(0xb7f07a, .35)); c.position.y = 350; g.add(c); sg.add(g); spotM.push({g, m, c}); }
+  const re = add('reticle'), rm = lit(0xffffff, .95); rm.depthTest = false; for (const [a, b] of [[17, 22], [0, 4]]) { const q = new THREE.Mesh(new THREE.RingGeometry(a, b, 32), rm); q.rotation.x = -Math.PI / 2; re.add(q); }
+  add('crate').add(M.crate()); whaleM = M.whale(); add('whale').add(whaleM.g);
+  const rg = add('rescue'), beam = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 1200, 8, 1, true), lit(0xff6a5a, .4)), fl = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xff5a40, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); beam.position.y = 600; fl.position.y = 14; fl.scale.set(60, 60, 1); rg.add(M.pod(), beam, fl);
+}
+function putAt(o, x, y, z) { const c = T.curve(x - camP.x, z - camP.z, y, CUR); o.position.set(c[0], c[1], c[2]); }
+function buildMission() {
+  MV.gates.visible = mis.type === 'gates'; MV.caps.visible = mis.type === 'catch'; MV.spots.visible = MV.reticle.visible = mis.type === 'drop'; MV.whale.visible = mis.type === 'whale'; MV.rescue.visible = mis.type === 'rescue';
+  if (mis.gates) for (let i = 0; i < gateM.length; i++) { const v = gateM[i], q = mis.gates[i]; v.g.visible = !!q; if (q) v.g.quaternion.setFromUnitVectors(ZAX, v3.set(q.nx, q.ny, q.nz)); }
+  if (mis.caps) for (let i = 0; i < capM.length; i++) capM[i].visible = i < mis.total;
+}
+function misStep(dt) {
+  if (resT > 0) { resT -= dt; if (resT <= 0) $('result').hidden = true; }
+  if (!mis) { if (S.y > 12000 || S.landed || S.auto || S.rise) return; if (offer) { offerShow -= dt; if (offerShow <= 0) { hideOffer(); offerT = 45; } } else { offerT -= dt; if (offerT <= 0) showOffer(); } return; }
+  // Gates that turn out to stand inside a rock tower move above it.
+  if (mis.gates) for (let i = mis.n; i < mis.total && i < mis.n + 4; i++) { const q = mis.gates[i]; if (!q.checked && Math.hypot(q.x - S.x, q.z - S.z) < 1800) { q.checked = true; const h = L.rockTop(q.x, q.z); if (h) { q.y = Math.max(q.y, T.ground(q.x, q.z) + h + 50); if (i === mis.n) mis.ty = q.y; } } }
+  const ev = Y.step(mis, S, missX, missY, missZ, T.ground, dt); missX = S.x; missY = S.y; missZ = S.z; if (ev) misEvent(ev);
+}
+const TURN = {3: 'Täysosuma!', 2: 'Hyvä osuma', 1: 'Reunalla'};
+function misEvent(ev) {
+  if (ev === 'gate') { S.speed += 45; A.play('cargo', .8, .8 + mis.n * .07); } else if (ev === 'miss') { A.play('servo', .6, .6); note('Ohi! +4 s', 1.5); }
+  else if (ev === 'caught') { A.play('cargo', .9, 1 + mis.ok * .1); note('Kapseli napattu ' + mis.ok + '/' + mis.total, 2); } else if (ev === 'lost') { A.play('thud', .4, .7, .4); note('Kapseli osui maahan', 2); }
+  else if (ev === 'hit' || ev === 'off') { A.play('thud', .5); if (ev === 'hit') A.play('cargo', .8, 1.1); note((TURN[mis.spots[mis.n - 1].pts] || 'Ohi') + ' · ' + G.distLabel(mis.score), 2.5); }
+  else if (ev === 'board') { A.play('servo', .6, 1.2); note('Lentäjä kyydissä! Vie hänet tukikohtaan.', 4); MV.rescue.visible = false; }
+  else endMission();
+}
+function endMission() {
+  const m = mis, q = Y.reward(state.mis, m, B.KINDS); clearMission(); offerList = []; offerT = 18; const lines = [];
+  if (m.stars) { state.eco.stock[q.kind] += q.n; gain(q.kind, q.n); A.play('find', .9, m.stars > 2 ? 1.1 : 1); } else A.play('servo', .7, .5);
+  if (m.type === 'gates' && m.stars) { lines.push('Aika ' + Y.clock(m.score) + (m.stars < 3 ? ', kolme tähteä ' + Y.clock(m.gold) : '')); } if (m.type === 'catch') lines.push('Kapseleita ' + m.ok + '/' + m.total); if (m.type === 'drop') lines.push('Pisteet ' + m.ok + '/9');
+  if (!m.stars) lines.push(m.type === 'gates' ? 'Liikaa ohi menneitä portteja tai aika loppui.' : 'Tällä kertaa ei onnistunut. Uusi tehtävä tulee pian.'); if (q.crew) lines.push(q.crew + ' liittyi miehistöön: kaivokset tuottavat 5 % enemmän.'); if (q.rankUp) lines.push('Uusi arvo: ' + Y.RANKS[Y.rank(state.mis)].name + '. Uusi maalaus löytyy Tehtävät-välilehdeltä.');
+  $('rsS').textContent = Y.starText(m.stars); $('rsT').textContent = m.name; $('rsP').textContent = lines.join(' '); $('result').hidden = false; resT = q.rankUp || q.crew ? 8 : 5; persist();
+}
+// Landing help for a rescue: the wreck, then the plate of the nearest base.
+function misLand() { const g = mis.phase ? mis.base : mis.site; if (mis.phase) { const s = siteList.find(q => q.x === g.x && q.z === g.z); if (s) { S.near = s; autoland(); return; } } const p = Y.findLand({sample: (x, z) => T.sample(x, z, SMP), free: (x, z) => Math.hypot(x - g.x, z - g.z) > 26 && freeAt(x, z)}, g.x, g.z, 75) || g; autoTo(p.x, p.z, 2.1, null, false); }
+function misDraw() {
+  if (!mis) return; const t = S.t, pulse = .6 + .4 * Math.sin(t * 6);
+  if (mis.gates) for (let i = 0; i < mis.total; i++) { const q = mis.gates[i], v = gateM[i], cur = i === mis.n; v.g.visible = i >= mis.n && i < mis.n + 5; if (!v.g.visible) continue; putAt(v.g, q.x, q.y, q.z); v.a.material.color.setHex(cur ? 0xffd27a : 0x7ad4ff); v.b.material.color.setHex(cur ? 0xffd27a : 0x7ad4ff); v.a.material.opacity = cur ? 1 : .6 - (i - mis.n) * .1; v.b.material.opacity = cur ? .10 + .12 * pulse : .05; }
+  if (mis.caps) for (let i = 0; i < mis.total; i++) { const c = mis.caps[i]; capM[i].visible = !c.state; if (!c.state) { putAt(capM[i], c.x, c.y, c.z); capM[i].rotation.set(0, t * .8 + i, Math.sin(t * .9 + i) * .12); } }
+  if (mis.spots) {
+    for (let i = 0; i < 3; i++) { const q = mis.spots[i], v = spotM[i], cur = i === mis.n; v.g.visible = i >= mis.n; if (v.g.visible) { putAt(v.g, q.x, q.y + 3, q.z); v.m.opacity = cur ? .5 + .3 * pulse : .2; v.c.material.opacity = cur ? .4 : .15; } }
+    Y.impact(S, T.ground, IMP); putAt(MV.reticle, IMP[0], T.ground(IMP[0], IMP[1]) + 3, IMP[1]); MV.reticle.visible = !mis.crate.on && !S.landed; const c = mis.crate; MV.crate.visible = c.on; if (c.on) { putAt(MV.crate, c.x, c.y, c.z); MV.crate.rotation.set(t * 2, t, 0); }
+  }
+  if (mis.whale) { const w = mis.whale; putAt(MV.whale, w.x, w.y, w.z); MV.whale.rotation.set(0, 0, 0); MV.whale.rotateY(w.h); MV.whale.rotateX(w.pitch); whaleM.tick(w.t, w.v); }
+  if (mis.site && !mis.phase) { putAt(MV.rescue, mis.site.x, mis.site.y, mis.site.z); MV.rescue.children[2].material.opacity = pulse; }
+}
+function misBar(dt) {
+  const show = !!mis; if ($('mis').hidden === show) $('mis').hidden = !show; if (!mis) return; MG.x = mis.tx; MG.y = mis.ty; MG.z = mis.tz; MG.name = mis.label; MG.col = mis.col; misHud -= dt; if (misHud > 0) return; misHud = .2;
+  let a = mis.label, b = Y.clock(Y.timeLeft(mis)); if (mis.type === 'gates') b = mis.n ? Y.clock(mis.t + mis.pen) + ' / ★★★ ' + Y.clock(mis.gold) : 'Lennä portista'; else if (mis.type === 'catch') { a = 'Napattu ' + mis.ok + '/' + mis.total; b = 'jäljellä ' + (mis.total - mis.n); } else if (mis.type === 'whale') a = mis.near ? 'Mitataan ' + Math.round(mis.score / Y.WHALE_NEED * 100) + ' %' : 'Seuraa valasta ' + Math.round(mis.score / Y.WHALE_NEED * 100) + ' %';
+  txt($('misT'), a); txt($('misP'), b);
+}
+let paintIx = -1; function applyPaint() { if (paintIx === state.mis.paint) return; paintIx = state.mis.paint; shipM.userData.paint(Y.PAINTS[paintIx]); }
+function renderMissions() {
+  const p = state.mis, r0 = Y.rank(p), nx = Y.RANKS[r0 + 1], box = $('misList'); $('rankT').textContent = Y.RANKS[r0].name + ' · ' + p.xp + ' ★'; $('rankP').textContent = (nx ? 'Seuraava arvo ' + nx.name + ': ' + (nx.at - p.xp) + ' ★ puuttuu.' : 'Ylin arvo saavutettu.') + (p.crew ? ' Miehistö ' + p.crew + ' (kaivokset +' + Math.round((Y.boost(p) - 1) * 100) + ' %): ' + Array.from({length: p.crew}, (_, i) => Y.crewName(i).split(',')[0]).join(', ') + '.' : ' Pelasta lentäjiä, niin saat miehistön, joka tehostaa kaivoksia.');
+  box.innerHTML = ''; if (S.y > 12000) box.append(el('p', 'small', 'Lennä alle 12 kilometriin, niin tehtävät tulevat näkyviin.'));
+  else { if (offersStale()) makeOffers(); for (const o of offerList) { const e = el('div', 'site'), i = el('i'), d = el('div'), b = el('button', 'main', 'Aloita'); i.style.background = o.col; d.append(el('b', '', o.name), el('p', '', Y.TYPES[o.type].what), el('p', '', G.distLabel(Math.hypot(o.x - S.x, o.z - S.z)) + (p.best[o.type] ? ' · paras ' + Y.starText(p.best[o.type]) : ''))); b.type = 'button'; b.onclick = () => startMission(o); e.append(i, d, b); box.append(e); } if (!offerList.length) box.append(el('p', 'small', 'Tässä ei ole tehtäviä. Lennä mantereen ylle.')); }
+  const pb = $('paints'); pb.innerHTML = ''; Y.PAINTS.forEach((q, i) => { const ok = i <= r0, b = el('button', p.paint === i ? 'on' : '', ok ? q.name : q.name + ' (' + Y.RANKS[i].name + ')'); b.type = 'button'; b.disabled = !ok; b.onclick = () => { p.paint = i; applyPaint(); persist(); renderMissions(); }; pb.append(b); });
+}
+
 const cap0 = n => n >= 10000 ? Math.floor(n / 1000) + 'k' : String(Math.floor(n)), txt = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 const chips = {}; for (const k of B.KINDS) { const d = document.createElement('div'); d.innerHTML = '<i></i><b>0</b><small></small>'; d.querySelector('i').style.background = kcol(k); d.querySelector('small').textContent = B.KIND[k].name; $('res').append(d); chips[k] = d.querySelector('b'); }
 let act1 = '', act2 = '';
 function actionsHud() {
   for (const k of B.KINDS) txt(chips[k], cap0(state.eco.stock[k]));
-  txt($('goal'), GOAL.obj ? GOAL.obj.text : '');
+  txt($('goal'), mis || offer ? '' : GOAL.obj ? GOAL.obj.text : '');
   let a = '', b = ''; const n = S.near;
-  if (S.auto) a = 'stop'; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land'; else if (INFO.agl < 1000 && S.speed < 500) a = 'here';
-  const la = a === 'land' ? n.landLabel : a === 'here' ? 'Laskeudu tähän' : a;
-  if (la !== act1) { act1 = la; const e = $('act'); e.hidden = !a; e.dataset.a = a; e.textContent = a === 'stop' ? 'Keskeytä lasku' : a === 'build' ? 'Rakenna' : la; e.classList.toggle('main', a === 'build' || a === 'land'); }
+  if (S.auto) a = 'stop'; else if (mis && mis.type === 'rescue' && !S.landed && Math.hypot(mis.tx - S.x, mis.tz - S.z) < 6000) a = 'mis'; else if (mis && mis.type === 'drop' && !S.landed) a = mis.crate.on ? '' : 'drop'; else if (S.rise || mis && !S.landed) a = ''; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land'; else if (INFO.agl < 1000 && S.speed < 500) a = 'here';
+  const la = a === 'land' ? n.landLabel : a === 'here' ? 'Laskeudu tähän' : a === 'mis' ? (mis.phase ? 'Laskeudu tukikohtaan' : 'Laskeudu hätäpaikalle') : a === 'drop' ? 'PUDOTA' : a;
+  if (la !== act1) { act1 = la; const e = $('act'); e.hidden = !a; e.dataset.a = a; e.textContent = a === 'stop' ? 'Keskeytä lasku' : a === 'build' ? 'Rakenna' : la; e.classList.toggle('main', a === 'build' || a === 'land' || a === 'mis' || a === 'drop'); }
   if (b !== act2) { act2 = b; $('act2').hidden = !b; }
   txt($('scan'), S.scanCd > 0 ? String(Math.ceil(S.scanCd)) : 'SKANNAA'); $('scan').classList.toggle('cd', S.scanCd > 0);
 }
-$('act').addEventListener('click', e => { const a = e.currentTarget.dataset.a; if (a === 'land') autoland(); else if (a === 'here') landHere(); else if (a === 'stop') dropAuto(); else if (a === 'build') openBase(); });
+$('act').addEventListener('click', e => { const a = e.currentTarget.dataset.a; if (a === 'land') autoland(); else if (a === 'here') landHere(); else if (a === 'mis') misLand(); else if (a === 'drop') { if (Y.release(mis, S)) A.play('servo', .7, 1.4); } else if (a === 'stop') dropAuto(); else if (a === 'build') openBase(); });
 $('act2').addEventListener('click', takeoff);
 function dropAuto() { if (!S.auto) return; S.auto = null; S.thr = Math.max(.3, S.thr); S.speed = Math.max(60, S.speed); }
 
@@ -670,9 +761,9 @@ function doBuild(s, m) {
 }
 function travel(i) {
   if (!B.reachable(state.eco, i) || i === state.planet) return; $('log').hidden = true; $('jumpT').textContent = T.PLANETS[i].name; $('jump').hidden = false; A.play('scan', 1, .6); A.play('find', .7, .8, .3);
-  setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, auto: null}); F.orient(S, 0, -.45); camOff.set(0, 6, 24); loadPlanet(); persist(); goalDirty(); setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
+  setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, rise: 0, auto: null}); F.orient(S, 0, -.45); camOff.set(0, 6, 24); loadPlanet(); persist(); goalDirty(); setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
 }
-function catchUp() { const e = state.eco, before = B.KINDS.map(k => e.stock[k]), sec = B.offline(e, Date.now(), linked); e.at = Date.now(); if (panelOpen()) renderBase(); if (sec < 60) return; const got = B.KINDS.map((k, i) => [k, Math.floor(e.stock[k] - before[i])]).filter(g => g[1] > 0); if (got.length) note('Poissa ollessasi lennokit toivat: ' + got.map(([k, n]) => B.KIND[k].name.toLowerCase() + ' ' + n).join(', ') + '.', 7); }
+function catchUp() { const e = state.eco, before = B.KINDS.map(k => e.stock[k]), sec = B.offline(e, Date.now(), linked, Y.boost(state.mis)); e.at = Date.now(); if (panelOpen()) renderBase(); if (sec < 60) return; const got = B.KINDS.map((k, i) => [k, Math.floor(e.stock[k] - before[i])]).filter(g => g[1] > 0); if (got.length) note('Poissa ollessasi lennokit toivat: ' + got.map(([k, n]) => B.KIND[k].name.toLowerCase() + ' ' + n).join(', ') + '.', 7); }
 
 // ---------- Flight ----------
 // Scratch objects reused every frame (no allocations in the game loop).
@@ -706,6 +797,8 @@ function fly(dt) {
     S.speed = 0; S.heat = 0; S.y += (gH + (S.pad ? 2.75 : 2.1) - S.y) * Math.min(1, dt * 3); S.bank *= .9; F.orient(S, S.yaw - sx * .6 * dt, S.pitch * .9);
     // A thumb still on the controls at touchdown must not send the ship straight up again.
     if (up < .3 && S.thr < .05) S.landT += dt; if (S.landT > .5 && (S.thr > .12 || up > .6)) takeoff(); else if (S.landT <= .5) S.thr = 0;
+  } else if (S.rise) {
+    S.hover = 1; S.heat = 0; S.bank *= .95; if (push > .15) S.exit = S.yaw; if (F.riseStep(S, S.rise, push > .15 ? sx : Math.max(-1.4, Math.min(1.4, (S.yaw - S.exit) * 2.5)), dt)) { S.rise = 0; S.speed = 70; } agl = S.y - gH; $('warn').hidden = true;
   } else {
     const vmax = G.maxSpeed(Math.max(S.y, 0), boost, eng), target = S.thr * vmax;
     if (S.speed < target) S.speed = Math.min(target, S.speed + (60 + vmax * .45) * dt);
@@ -757,7 +850,7 @@ function fly(dt) {
   }
   if (S.scanCd > 0) S.scanCd = Math.max(0, S.scanCd - dt);
   if (pulse.on) { pulse.r += dt * Math.max(1500, pulse.r * 1.6); const k = pulse.r / pulse.max; if (k >= 1) { pulse.on = false; U.uPulse.value.w = 0; } else { U.uPulse.value.z = pulse.r; U.uPulse.value.w = Math.min(1, (1 - k) * 1.6); } }
-  B.tick(state.eco, dt, linked); basesStep(dt); meteorStep(dt); goalStep(dt);
+  B.tick(state.eco, dt * Y.boost(state.mis), linked); basesStep(dt); meteorStep(dt); goalStep(dt); misStep(dt);
   INFO.agl = agl; INFO.inside = inside; return INFO;
 }
 
@@ -799,15 +892,15 @@ function placeProps() {
   }
 }
 function hud(info) {
-  const {agl, inside} = info; actionsHud();
+  const {agl, inside} = info; actionsHud(); misBar(.016);
   txt($('spd'), S.speed < 1000 ? String(Math.round(S.speed)) : (S.speed / 1000).toFixed(1) + 'k');
   txt($('alt'), String(S.y > 9999 ? (S.y / 1000).toFixed(S.y > 99999 ? 0 : 1) : Math.round(Math.max(0, agl)))); txt($('altU'), S.y > 9999 ? 'km kork.' : 'm maasta');
   $('thrFill').style.height = (S.thr * 100) + '%';
-  const m = $('mark'), l = inside || (GOAL.on ? GOAL : null);
+  const m = $('mark'), l = inside || (mis ? MG : GOAL.on ? GOAL : null);
   if (!l) { txt($('tgtName'), 'Vapaa lento'); txt($('tgtInfo'), 'Avaa kartta'); m.hidden = true; return; }
-  const d = Math.hypot(l.x - S.x, l.z - S.z), my = inside ? G.markerY(l, T.ground(l.x, l.z)) : GOAL.y, color = inside ? '#7affd0' : GOAL.col;
+  const d = Math.hypot(l.x - S.x, l.z - S.z), my = inside ? G.markerY(l, T.ground(l.x, l.z)) : l.y, color = inside ? '#7affd0' : l.col;
   const brg = G.bearing(S.x, S.z, l.x, l.z), rel = ((brg + S.yaw * 180 / Math.PI) % 360 + 540) % 360 - 180;
-  txt($('tgtName'), inside ? 'Tallennetaan ' + Math.round(S.scan * 100) + ' %' : GOAL.name);
+  txt($('tgtName'), inside ? 'Tallennetaan ' + Math.round(S.scan * 100) + ' %' : l.name);
   txt($('tgtInfo'), G.distLabel(d) + ' · ' + (Math.abs(rel) < 8 ? 'suoraan edessä' : (rel > 0 ? 'oikealla ' : 'vasemmalla ') + Math.round(Math.abs(rel)) + '°'));
   const c = T.curve(l.x - camP.x, l.z - camP.z, my, CUR);
   proj.set(c[0], c[1], c[2]).project(cam);
@@ -862,7 +955,7 @@ function step(dt) {
   U.uCam.value.set(camP.x, camP.z); U.uCamY.value = camP.y; U.uTime.value = S.t;
   updateLevels(camP.x, camP.z, camP.y);
   sky.position.copy(cam.position);
-  placeProps();
+  placeProps(); misDraw();
   L.update(camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), S.t, S.yaw);
   for (const f of anim) f(S.t);
   const boosting = AX.boost && !S.landed && !S.auto, cruise = S.auto ? .5 : S.thr, thrV = mode === 'intro' ? .5 : S.landed ? 0 : Math.max(.12, cruise), air = Math.exp(-Math.max(S.y, 0) / 9000);
@@ -895,6 +988,6 @@ $('go').addEventListener('click', () => {
   else if (!Object.keys(state.eco.sites).length) note('Skannaa maasto ja perusta ensimmäinen tukikohta.', 5);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); else if (!document.hidden && mode === 'fly') catchUp(); A.suspend(document.hidden); });
-window.__v04 = {S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, step, fly, hud, fps: 0, get pr() { return pr; },
-  start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z}); F.orient(S, yaw, pitch); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
+window.__v04 = {S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, Y, startMission, makeOffers, showOffer, misLand, get mis() { return mis; }, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, step, fly, hud, fps: 0, get pr() { return pr; },
+  start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, rise: 0}); F.orient(S, yaw, pitch); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
 requestAnimationFrame(frame);

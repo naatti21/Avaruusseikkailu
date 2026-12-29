@@ -6,6 +6,7 @@ import * as T from '../v04/terrain.mjs';
 import * as B from '../v04/bases.mjs';
 import {RENDER} from '../v04/audio.mjs';
 import * as F from '../v04/flight.mjs';
+import * as Y from '../v04/missions.mjs';
 
 test('terrain: deterministic, land and sea both present, biomes have their character', () => {
   assert.equal(T.height(1234.5, -987.25), T.height(1234.5, -987.25));
@@ -176,4 +177,27 @@ test('automatic landing reaches the spot softly from any direction', () => {
 test('rocket sound: loud, dense and broken up by pressure fronts', () => {
   const d = RENDER.rocket(12000); let e = 0, jumps = 0; for (let i = 1; i < d.length; i++) { assert.ok(Number.isFinite(d[i])); e += d[i] * d[i]; if (d[i] - d[i - 1] > .45) jumps++; }
   assert.ok(Math.sqrt(e / d.length) > .25); assert.ok(jumps > 200, 'steep fronts: ' + jumps);
+});
+
+const env = {sample: (x, z) => T.sample(x, z), ground: T.ground, free: () => true, bases: [{x: 1433, z: 8556}]};
+const offerOf = (p, type, e = env) => { for (let s = 1; s < 30; s++) { p.seed = s; const o = Y.offers(p, e, 1433, 9000, s).find(q => q.type === type); if (o) return o; } };
+test('take-off rises straight up to the given height', () => {
+  const o = craft(5, 100, 7, .4, 0); let t = 0; while (t < 20 && !F.riseStep(o, 250, 0, 1 / 60)) t += 1 / 60; assert.ok(t < 8 && o.y >= 250 && o.x === 5 && o.z === 7 && Math.abs(o.yaw - .4) < 1e-6);
+});
+test('missions: three different offers, all on dry land; no rescue without a base', () => {
+  for (let s = 1; s < 25; s++) { const p = {...Y.fresh(), seed: s}, l = Y.offers(p, env, 1433, 9000, s); assert.equal(l.length, 3); assert.equal(new Set(l.map(o => o.type)).size, 3); for (const o of l) assert.ok(T.height(o.x, o.z) > 5); assert.ok(!Y.offers(p, {...env, bases: []}, 1433, 9000, s).some(o => o.type === 'rescue')); }
+});
+test('gate run: flying through every gate wins, missing them all fails', () => {
+  const p = Y.fresh(), o = offerOf(p, 'gates'), S = {...craft(1433, 600, 9000, 0, 0), landed: false};
+  for (const off of [0, 200]) { const m = Y.start(o, p, env, S); let ev = ''; for (const g of m.gates) { const sx = g.nz * off, sz = -g.nx * off; ev = Y.step(m, {x: g.x + g.nx * 5 + sx, y: g.y + g.ny * 5, z: g.z + g.nz * 5 + sz}, g.x - g.nx * 5 + sx, g.y - g.ny * 5, g.z - g.nz * 5 + sz, T.ground, 1); if (off && !m.n) m.n = 1; if (m.over) break; } assert.equal(ev, off ? 'fail' : 'done'); assert.equal(m.stars, off ? 0 : 3); }
+});
+test('precision drop: the reticle tells where the crate lands', () => {
+  const p = Y.fresh(), o = offerOf(p, 'drop'), S = {...craft(1433, 600, 9000, 0, 0), landed: false}, m = Y.start(o, p, env, S), g = m.spots[0];
+  Object.assign(S, {x: g.x, z: g.z + 500, y: g.y + 250, speed: 200}); const i = Y.impact(S, T.ground, [0, 0]); assert.ok(Y.release(m, S)); assert.ok(!Y.release(m, S), 'one crate at a time'); let t = 0; while (m.crate.on && t < 30) { Y.step(m, S, 0, 0, 0, T.ground, 1 / 60); t += 1 / 60; } assert.ok(Math.hypot(m.crate.x - i[0], m.crate.z - i[1]) < 12);
+});
+test('rescue brings crew, stars raise the rank, and progress survives a save', () => {
+  const p = Y.fresh(), o = offerOf(p, 'rescue'), S = {...craft(1433, 600, 9000, 0, 0), landed: true}, m = Y.start(o, p, env, S); S.x = m.site.x; S.z = m.site.z; let ev = ''; for (let i = 0; i < 200 && !m.phase; i++) ev = Y.step(m, S, 0, 0, 0, T.ground, 1 / 60); assert.equal(ev, 'board');
+  S.x = m.base.x; S.z = m.base.z; assert.equal(Y.step(m, S, 0, 0, 0, T.ground, 1 / 60), 'done'); p.xp = 3; const r = Y.reward(p, m, B.KINDS); assert.ok(r.crew && r.rankUp && r.n > 0); assert.equal(p.crew, 1); assert.ok(Y.boost(p) > 1);
+  const back = G.restore(G.save({...G.initialState(), mis: p})); assert.deepEqual(back.mis, p);
+  assert.deepEqual(G.restore(JSON.stringify({schema: 1, mis: {xp: -5, crew: 'x', paint: 4}})).mis, Y.fresh()); assert.deepEqual(G.restore(JSON.stringify({schema: 1})).mis, Y.fresh());
 });

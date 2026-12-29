@@ -68,3 +68,8 @@ export function sinkStep(o, floor, ground, dt) {
   const h = o.y - ground(o.x, o.z) - floor, v = Math.min(95, 1.6 + Math.max(0, h) * .42); o.sink = (o.sink || 0) + (v - (o.sink || 0)) * Math.min(1, dt * 2); o.y -= Math.min(Math.max(0, h), o.sink * dt);
   return h < .05 && o.speed < 25;
 }
+// Take-off: straight up on the lift jets until everything built nearby is below, then the engines take over. True at the top.
+export function riseStep(o, top, turnIn, dt) {
+  const left = top - o.y; o.lift = Math.min((o.lift || 0) + 42 * dt, 80, 14 + Math.max(0, left) * 1.6); o.y += o.lift * dt; o.speed = o.lift; orient(o, o.yaw - turnIn * .9 * dt, o.pitch + (.14 - o.pitch) * Math.min(1, dt * 2));
+  if (o.y < top) return false; o.lift = 0; return true;
+}

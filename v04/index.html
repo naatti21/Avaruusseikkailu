@@ -15,7 +15,9 @@
   <div id="stats"><div><b id="spd">0</b><small>m/s</small></div><div><b id="alt">0</b><small id="altU">m</small></div></div>
   <div class="tb"><button id="logb" type="button">Kartta</button><button id="snd" type="button" aria-label="Äänet">Ääni</button></div>
 </div>
-<div id="res" aria-label="Varasto"></div><div id="goal"></div><div id="gain" aria-live="polite"></div>
+<div id="res" aria-label="Varasto"></div><div id="goal"></div><div id="mis" hidden><b id="misT"></b><span id="misP"></span><button id="misX" type="button">Lopeta</button></div>
+<div id="offer" hidden><div><b id="ofT"></b><p id="ofP"></p></div><div class="ofr"><span id="ofI"></span><button id="ofN" type="button">Ohita</button><button id="ofY" class="main" type="button">Ota</button></div></div>
+<div id="result" role="status" hidden><div id="rsS"></div><b id="rsT"></b><p id="rsP"></p></div><div id="gain" aria-live="polite"></div>
 <div id="mark" hidden><div id="ring"></div><div id="mtxt"></div></div>
 <div id="warn" hidden>NOUSE</div>
 <div id="note" role="status"></div>
@@ -29,8 +31,9 @@
 <section id="log" hidden>
   <header><h1 id="planetT">Ilmatar</h1><button id="logx" type="button" aria-label="Sulje">✕</button></header>
   <canvas id="map" width="320" height="320"></canvas>
-  <div class="tabs"><button id="b-sites" class="on" type="button">Tukikohdat</button><button id="b-story" type="button">Retkikunta</button></div>
-  <div id="t-sites"><div id="sites"></div><h2>Maailmat</h2><div id="planets"></div></div>
+  <div class="tabs"><button id="b-mis" class="on" type="button">Tehtävät</button><button id="b-sites" type="button">Tukikohdat</button><button id="b-story" type="button">Retkikunta</button></div>
+  <div id="t-mis"><h2 id="rankT"></h2><p id="rankP" class="small"></p><div id="misList"></div><h2>Aluksen maalaus</h2><div id="paints" class="row"></div></div>
+  <div id="t-sites" hidden><div id="sites"></div><h2>Maailmat</h2><div id="planets"></div></div>
   <div id="t-story" hidden><ol id="list"></ol><h2>Taidonnäytteet</h2><ul id="feats"></ul></div>
   <div class="row"><button id="inv" type="button">Nokka ylös: veto alas (käänteinen)</button><button id="reset" type="button">Aloita alusta</button></div>
 </section>
@@ -40,6 +43,7 @@
 
 <div id="msg"><div class="kicker">Avaruusseikkailu 0.4 · Tukikohdat</div><h1>Ilmatar</h1>
   <p>Lennä kiertoradalta pinnalle, skannaa raaka-aineet ja rakenna tukikohtia. Kaivokset louhivat, lennokit kuljettavat ja laboratorio parantaa alusta. Signaalimasto avaa reitin seuraavaan maailmaan.</p>
+  <p>Matkalla tulee tehtäviä: pelastuksia, porttiratoja, putoavia kapseleita, tarkkuuspudotuksia ja taivasvalas. Tähdillä nouset arvossa.</p>
   <p>Kadonneen Kuura-retkikunnan jäljet ovat yhä planeetalla. Niistä löytyy myös maston piirustukset. Taisteluja ei ole, eikä törmäys tuhoa alusta.</p>
   <p class="small">Vasen peukalo ohjaa ja oikea liukusäädin on kaasu. Laskeudu-nappi vie aluksen itse esiintymälle. Tietokoneella: nuolet tai WASD, R/F kaasu, välilyönti teho, Q skannaus, E toiminto, L kartta.</p>
   <button id="go" type="button">Aloita</button><div id="load">Ladataan…</div></div>

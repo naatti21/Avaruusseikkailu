@@ -118,7 +118,7 @@ export function collect(e, id) {
   const q = e.sites[id]; if (!q || q.s < 1) return 0;
   const n = Math.floor(q.s); q.s -= n; e.stock[siteKind(+id.split(':')[1])] += n; return n;
 }
-export function offline(e, now, linked) { const s = e.at ? Math.min(OFFLINE, Math.max(0, (now - e.at) / 1000)) : 0; tick(e, s, linked); return s; }
+export function offline(e, now, linked, boost = 1) { const s = e.at ? Math.min(OFFLINE, Math.max(0, (now - e.at) / 1000)) : 0; tick(e, s * boost, linked); return s; }
 
 export const reachable = (e, planet) => planet === 0 || (hasOnPlanet(e, planet - 1, 'mast') && e.up.shield >= 1);
 

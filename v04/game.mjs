@@ -2,6 +2,7 @@
 // Two planets: find landmarks, read the lost expedition's log, try small feats. Bases are in bases.mjs.
 import {PLANETS, setPlanet} from './terrain.mjs';
 import * as B from './bases.mjs';
+import * as Y from './missions.mjs';
 const BIOME = PLANETS[0].biome, TOWER = PLANETS[0].tower, LB = PLANETS[1].biome, LT = PLANETS[1].tower;
 
 export const SCHEMA = 1;
@@ -56,7 +57,7 @@ export const FEATS = [
 ];
 
 export function initialState() {
-  return {schema: SCHEMA, found: [], feats: [], pos: {...START}, target: null, landed: false, finaleShown: false, planet: 0, site: null, eco: B.fresh()};
+  return {schema: SCHEMA, found: [], feats: [], pos: {...START}, target: null, landed: false, finaleShown: false, planet: 0, site: null, eco: B.fresh(), mis: Y.fresh()};
 }
 export const landmark = id => LANDMARKS.find(l => l.id === id);
 export const isFound = (s, id) => s.found.includes(id);
@@ -117,7 +118,7 @@ export function bearing(fromX, fromZ, toX, toZ) {   // 0 = north (−z), clockwi
 }
 export function distLabel(m) { return m >= 10000 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'; }
 
-export function save(s, now = Date.now()) { return JSON.stringify({schema: SCHEMA, found: s.found, feats: s.feats, pos: s.pos, target: s.target, finaleShown: !!s.finaleShown, planet: s.planet || 0, site: s.site || null, eco: B.pack(s.eco || B.fresh(), now)}); }
+export function save(s, now = Date.now()) { return JSON.stringify({schema: SCHEMA, found: s.found, feats: s.feats, pos: s.pos, target: s.target, finaleShown: !!s.finaleShown, planet: s.planet || 0, site: s.site || null, eco: B.pack(s.eco || B.fresh(), now), mis: s.mis || Y.fresh()}); }
 export function restore(raw) {
   try {
     const d = JSON.parse(raw); if (!d || d.schema !== SCHEMA) return initialState();
@@ -129,6 +130,6 @@ export function restore(raw) {
     const pos = {x: cx, y: num(p.y, 0, 150000, START.y), z: cz, yaw: num(p.yaw, -1e3, 1e3, 0), pitch: num(p.pitch, -1.5, 1.5, 0)};
     // Saves from before the bases have no planet, site or eco: they get the defaults.
     const eco = B.unpack(d.eco), planet = d.planet === 1 && B.reachable(eco, 1) ? 1 : 0;
-    return {...initialState(), found, feats, pos, planet, eco, site: typeof d.site === 'string' && B.known(eco, d.site) ? d.site : null, finaleShown: d.finaleShown === true && complete({found}), target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
+    return {...initialState(), found, feats, pos, planet, eco, mis: Y.unpack(d.mis), site: typeof d.site === 'string' && B.known(eco, d.site) ? d.site : null, finaleShown: d.finaleShown === true && complete({found}), target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
   } catch { return initialState(); }
 }
