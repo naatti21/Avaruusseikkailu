@@ -3,24 +3,38 @@
 import * as T from './terrain.mjs';
 import {SKY, LOOK} from './sky.mjs';
 
-const VS = (o) => `precision highp float;uniform vec3 uLand;attribute vec4 iP,iC;attribute vec3 color;varying vec3 vN,vC,vV;varying float vL,vG;
+const VS = (o) => `precision highp float;uniform vec3 uLand;attribute vec4 iP,iC;attribute vec3 color;varying vec3 vN,vC,vV;varying float vL,vG;varying vec3 vQ;
 ` + SKY + `
 void main(){vec2 rel=iP.xz-uCam;float d=length(rel);float s=iP.w*(1.-smoothstep(${(o.range * .78).toFixed(1)},${o.range.toFixed(1)},d));${o.from ? `s*=smoothstep(${(o.from * .60).toFixed(1)},${(o.from * .78).toFixed(1)},d);` : ''}
  if(uLand.z>0.)s*=smoothstep(uLand.z*.6,uLand.z,distance(iP.xz,uLand.xy));
  vec3 p=position;float cr=cos(iC.w),sr=sin(iC.w);
  ${o.float ? 'float ph=uTime*.9+iC.w*7.;float pu=sin(ph)*.5+.5;p.xz*=p.y>-.05?1.+.12*pu:1.;p.y*=p.y<0.?1.+.10*sin(ph+p.y*2.):1.-.10*pu;p.xz+=vec2(sin(uTime*.7+p.y*1.6+iC.w),cos(uTime*.6+p.y*1.3))*.10*max(-p.y,0.);' : `float sw=${o.sway || '0.'}*max(p.y,0.);p.xz+=vec2(sin(uTime*1.3+iP.x*.05),cos(uTime*1.1+iP.z*.04))*sw;`}
- p=vec3(p.x*cr-p.z*sr,p.y,p.x*sr+p.z*cr)*s;vN=vec3(normal.x*cr-normal.z*sr,normal.y,normal.x*sr+normal.z*cr);
+ p=vec3(p.x*cr-p.z*sr,p.y,p.x*sr+p.z*cr)*s;vQ=p+iP.xyz*.37;vN=vec3(normal.x*cr-normal.z*sr,normal.y,normal.x*sr+normal.z*cr);
  vec3 w=vec3(rel.x,iP.y-d*d/(2.*PR),rel.y)+p;${o.float ? 'w.y+=sin(uTime*.35+iC.w*3.)*18.;' : ''}
- vV=w-vec3(0.,uCamY,0.);vL=length(vV);vG=color.g;vC=mix(vec3(.16,.12,.10),iC.rgb,color.r)*(color.b);
+ vV=w-vec3(0.,uCamY,0.);vL=length(vV);vG=color.g;${o.canopy ? 'vG=color.r;' : ''}vC=mix(vec3(.16,.12,.10),iC.rgb,color.r)*(color.b);
  gl_Position=s<=0.?vec4(0.,0.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.);}`;
-const FS = (o) => `precision highp float;varying vec3 vN,vC,vV;varying float vL,vG;
+const FS = (o) => `precision highp float;varying vec3 vN,vC,vV;varying float vL,vG;varying vec3 vQ;
 ` + SKY + `
-void main(){vec3 N=normalize(vN);vec3 vd=vV/vL;if(dot(N,vd)>0.)N=-N;
- vec3 c=vC*light(N,1.)+vC*vG*mix(2.2,.35,uDay);
+void main(){vec3 N=normalize(vN);vec3 vd=vV/vL;float face=1.;if(dot(N,vd)>0.){N=-N;face=0.;}vec3 al=vC;float gl=vG;
+ ${o.canopy ? `// Foliage: clumps of leaves with gaps at the outline, dark underneath, sun shining through.
+ float bark=1.-step(.5,vG);gl=0.;vec3 w=abs(N);vec2 u=w.y>.6?vQ.xz:w.x>w.z?vQ.zy:vQ.xy;vec4 a=texture2D(uDet,u/9.),b=texture2D(uDet,u.yx/31.+.3);float lf=(a.b-.5)*1.1+(b.b-.5)*.9;
+ float near=smoothstep(900.,250.,vL);if(bark<.5){float ed=abs(dot(N,vd));if(ed+lf*.75<.34*near)discard;N=normalize(N+vec3(a.r-.5,a.b-.5,b.r-.5)*1.3*near);al*=clamp(.86+lf*.95,.2,1.9);al*=mix(.55,1.2,smoothstep(-.35,.75,N.y));al=mix(al,al*vec3(1.35,1.2,.55),clamp((b.a-.5)*2.,0.,1.)*.6);}else al*=.6+a.g*.9;` : ''}
+ ${o.rock ? `vec3 w=abs(N);vec2 u=w.y>.7?vQ.xz:w.x>w.z?vQ.zy:vQ.xy;vec4 a=texture2D(uDet,u/${o.rock}.),b=texture2D(uDet,u/${o.rock * 5}.),e=texture2D(uDet,vec2(vQ.y*1.4+b.a*9.,u.x*.12)/${o.rock * 4}.);al*=clamp(1.+(a.g-.5)*1.1+(b.g-.5)*1.0+(e.a-.5)*1.1,.3,2.);al=mix(al,al*vec3(1.35,1.05,.8),clamp((e.r-.5)*2.+.2,0.,1.)*.5);al=mix(al,mix(u_pl0,u_pl1,b.r)*.8,smoothstep(.62,.85,N.y+(a.a-.5)*.5)*${o.moss || '.0'});N=normalize(N+(vec3(a.g,a.b,b.g)-.5)*.75);` : ''}
+ vec3 c=al*light(N,1.)${o.rock ? '+al*mix(u_hor,vec3(1.,.8,.55),.5)*uDay*(.75-.3*N.y)' : ''}+al*gl*mix(2.2,.35,uDay);
  ${o.gloss ? 'c+=fogCol(reflect(vd,N),0.)*.35*pow(1.-max(dot(-vd,N),0.),2.)+vec3(1.,.9,.7)*pow(max(dot(reflect(vd,N),uSun),0.),40.)*uDay;' : ''}
- ${o.soft ? 'c+=vC*max(dot(vd,uSun),0.)*.8*uDay;' : ''}
+ ${o.soft ? `c+=al*pow(max(dot(vd,uSun),0.),${o.canopy ? '3.)*1.5' : '1.)*.8'}*uDay;` : ''}
  float rim=pow(1.-max(dot(-vd,N),0.),2.);${o.float ? 'c=vC*(.25+.5*uDay)+vC*rim*2.2;' : ''}
  c=mix(c,fogCol(vd,uCamY),haze(uCamY,uCamY+vV.y,vL));gl_FragColor=vec4(tm(c),${o.float ? '.30+.6*rim' : '1.'});}`;
+// Soft shadows lying on the ground beside the trees. iC.xyz is the ground normal here.
+const SVS = o => `precision highp float;attribute vec4 iP,iC;varying vec2 vE;varying float vA;
+` + SKY + `
+void main(){vec2 rel=iP.xz-uCam;float d=length(rel);float s=iP.w;vec2 sh=normalize(uSun.xz);float te=max(uSun.y/length(uSun.xz),.28);float ln=min(1./te,3.);
+ vec2 q=position.xz;vE=q*2.;vec2 c=-sh*(s*.95/te);vec2 o=c+(sh*q.y*(1.+ln*.35)+vec2(-sh.y,sh.x)*q.x)*s*1.75;
+ vec3 n=iC.xyz;float y=iP.y+1.5-(n.x*o.x+n.z*o.y)/max(n.y,.3)+.35+d*.0022;vec2 r2=rel+o;vA=s<=0.?0.:(1.-smoothstep(${(o.range * .6).toFixed(1)},${o.range.toFixed(1)},d))*smoothstep(.04,.2,uSun.y)*uDay;
+ gl_Position=vA<=0.?vec4(0.,0.,2.,1.):projectionMatrix*viewMatrix*vec4(r2.x,y-d*d/(2.*PR),r2.y,1.);}`;
+const SFS = `precision highp float;varying vec2 vE;varying float vA;
+` + SKY + `
+void main(){vec4 t=texture2D(uDet,vE*.35+vA);float r=length(vE)+(t.b-.5)*.45;float a=1.-smoothstep(.55,1.,r);if(a<.02)discard;gl_FragColor=vec4(u_zen*.10,a*.62*vA);}`;
 
 // Geometry builder: parts with colour (r = tint amount, g = glow, b = shade).
 export function kitGeo(THREE, parts) {
@@ -44,8 +58,8 @@ class Field {
     this.o = o; this.n = o.n; this.cell = o.cell; const N = o.n * o.n; this.cx = new Int32Array(N).fill(-1e9); this.cz = new Int32Array(N).fill(-1e9);
     const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geo.attributes[k]); g.instanceCount = N;
     this.P = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.C = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.P.setUsage(THREE.DynamicDrawUsage); this.C.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iP', this.P); g.setAttribute('iC', this.C);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, vertexShader: VS(o), fragmentShader: FS(o), side: THREE.DoubleSide, transparent: !!o.float, depthWrite: !o.float}));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = o.float ? 60 : 15; scene.add(this.mesh); this.scan = 0; this.dirty = false; this.tick = 0; this.out = [0, 0, 0, 0, 0];
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, vertexShader: o.shade ? SVS(o) : VS(o), fragmentShader: o.shade ? SFS : FS(o), side: THREE.DoubleSide, transparent: !!(o.float || o.shade), depthWrite: !(o.float || o.shade)}));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = o.float ? 60 : o.shade ? 14 : 15; scene.add(this.mesh); this.scan = 0; this.dirty = false; this.tick = 0; this.out = [0, 0, 0, 0, 0];
   }
   reset() { this.cx.fill(-1e9); this.P.array.fill(0); this.P.needsUpdate = true; }
   update(x, z, agl, budget) {
@@ -72,6 +86,9 @@ export function setPlanet(i, spots) { look = LOOK[i]; clear = spots; for (const 
 const fields = []; let flocks = null, slim = false, rocks = null;
 // Rock towers near a point. rockTop: height above the ground there (for the autopilot); rockHit: pushes a point out of a tower.
 export function rockTop(x, z) { const p = rocks.P.array; let t = 0; for (let i = 0; i < p.length; i += 4) { const s = p[i + 3]; if (!s) continue; const dx = p[i] - x, dz = p[i + 2] - z, r = s * .3 + 25; if (dx * dx + dz * dz < r * r) t = Math.max(t, s + 15); } return t; }
+// The towers nearest to the camera, for their shadows: [x, z, ground height, tower height].
+export function nearRocks(x, z, out) { const p = rocks.P.array; let n = 0; for (let k = 0; k < out.length; k++) out[k].w = 0; if (!rocks.mesh.visible) return;
+  for (let i = 0; i < p.length; i += 4) { const s = p[i + 3]; if (!s) continue; const dx = p[i] - x, dz = p[i + 2] - z, d = dx * dx + dz * dz; if (d > 1.7e7) continue; let k = n < out.length ? n++ : -1; if (k < 0) { let w = d; for (let j = 0; j < out.length; j++) { const v = out[j], e = (v.x - x) ** 2 + (v.y - z) ** 2; if (e > w) { w = e; k = j; } } if (k < 0) continue; } out[k].set(p[i], p[i + 2], p[i + 1] + s * .06, s * .98); } }
 export function rockHit(x, y, z, out) {
   const p = rocks.P.array; for (let i = 0; i < p.length; i += 4) { const s = p[i + 3]; if (!s) continue; const dx = x - p[i], dz = z - p[i + 2], h = (y - p[i + 1]) / s; if (h > 1 || h < 0) continue; const r = s * (.2 - .11 * h) + 4, d = Math.hypot(dx, dz); if (d < r) { out[0] = p[i] + dx / (d || 1) * r; out[1] = p[i + 2] + dz / (d || 1) * r; return true; } }
   return false;
@@ -81,7 +98,7 @@ export function trim() { slim = true; }
 export function create(THREE, U, scene, LOW) {
   const M = (...a) => mat4(THREE, ...a), up = [1, 0, 1], cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s, 1);
   // Umbrella tree: bent trunk and three tilted caps with a paler underside.
-  const cap = (r, h) => { const g = new THREE.SphereGeometry(r, 8, 3, 0, Math.PI * 2, 0, Math.PI * .5); g.scale(1, h, 1); return g; };
+  const cap = (r, h) => { const g = new THREE.SphereGeometry(r, 13, 6, 0, Math.PI * 2, 0, Math.PI * .62), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .84 + .34 * T.hash(Math.round(x * 14) + 61, Math.round(z * 14) + Math.round(y * 14) * 5 + 90); p.setXYZ(i, x * k, y * k, z * k); } g.scale(1, h, 1); g.computeVertexNormals(); return g; };
   const tree = kitGeo(THREE, [{g: cyl(.05, .13, 1.0, 5), m: M(.02, .4, 0, 0, 0, -.06), c: [0, 0, 1.2]}, {g: cyl(.03, .05, .5, 5), m: M(.2, .85, .04, 0, 0, -.6), c: [0, 0, 1.2]},
     {g: cap(.62, .42), m: M(.0, .92, 0, .08, 0, .06), c: [1, 0, 1]}, {g: cap(.40, .45), m: M(.42, .98, .06, 0, 0, -.2), c: [1, 0, 1.25]}, {g: cap(.36, .5), m: M(-.16, 1.16, -.1, 0, 0, .1), c: [1, .12, 1.45]}]);
   const treeFill = (x, z, a, b, s, q) => {
@@ -89,15 +106,19 @@ export function create(THREE, U, scene, LOW) {
     if (green < .3 && s.wk < .5 || w < (s.wk > .5 ? .35 : -.18) || s.h > 700 || s.lake > .1) return;
     const c = T.vn(x / 420 + 20, z / 420) + b * .6 - .3 > .22 ? look.tree2 : look.tree, k = .75 + b * .6; q[0] = 9 + b * b * 22; q[1] = c[0] * k; q[2] = c[1] * k; q[3] = c[2] * k; q[4] = -1.5;
   };
-  const NT = LOW ? 560 : 840; fields.push(new Field(THREE, U, scene, tree, {n: LOW ? 20 : 30, cell: 58, range: NT, alt: 2600, seed: 3, sway: '.02', soft: 1, fill: treeFill}));
+  const NT = LOW ? 560 : 840; fields.push(new Field(THREE, U, scene, tree, {n: LOW ? 20 : 30, cell: 58, range: NT, alt: 2600, seed: 3, sway: '.02', soft: 1, canopy: 1, fill: treeFill}));
   // The same trees far away, with a dozen triangles each. Same cells and seed, so a tree keeps its place, size and colour.
   const crown = (r, h) => { const g = new THREE.ConeGeometry(r, h, 5, 1, true); return g; };
   const far = kitGeo(THREE, [{g: crown(.66, .42), m: M(0, 1.06, 0), c: [1, 0, 1.05]}, {g: crown(.44, .4), m: M(.34, 1.2, .05), c: [1, 0, 1.3]}, {g: new THREE.CylinderGeometry(.05, .1, 1, 3, 1, true), m: M(0, .45, 0), c: [0, 0, 1.2]}]);
-  fields.push(new Field(THREE, U, scene, far, {n: LOW ? 50 : 92, cell: 58, range: LOW ? 1400 : 2640, from: NT, alt: 4200, seed: 3, soft: 1, fill: treeFill}));
+  fields.push(new Field(THREE, U, scene, far, {n: LOW ? 50 : 92, cell: 58, range: LOW ? 1400 : 2640, from: NT, alt: 4200, seed: 3, soft: 1, canopy: 1, fill: treeFill}));
+  const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2); flat.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12), 3));
+  fields.push(new Field(THREE, U, scene, flat, {n: LOW ? 20 : 34, cell: 58, range: LOW ? 560 : 960, alt: 2600, seed: 3, shade: 1, fill(x, z, a, b, s, q) {
+    treeFill(x, z, a, b, s, q); if (!q[0]) return; const h = s.h, k = q[0] * .7, nx = h - T.height(x + k, z), nz = h - T.height(x, z + k), l = Math.hypot(nx, k, nz); q[1] = nx / l; q[2] = k / l; q[3] = nz / l;
+  }}));
   // Rock towers: landmarks to fly around, solid (see rockHit). Unit height 1, radius .2.
   const rock = [], RN = 7, RH = [[0, .235], [.12, .20], [.3, .155], [.42, .175], [.62, .13], [.78, .15], [.93, .10], [1, .03]];
   { const g = new THREE.LatheGeometry(RH.map(([h, r]) => new THREE.Vector2(r, h)), RN), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .8 + .42 * T.hash(Math.round(x * 90) + 31, Math.round(z * 90) + Math.round(y * 50) * 3 + 77); p.setXYZ(i, x * k, y * (y > .98 ? 1 : .97 + .05 * k), z * k); } rock.push({g, c: up, flat: 1}, {g: g.clone(), m: M(.17, -.05, .06, .1, 1.2, -.12, .75, .55, .75), c: [1, 0, .85], flat: 1}, {g: g.clone(), m: M(-.12, -.05, -.14, -.12, 2.6, .1, .7, .36, .7), c: [1, 0, 1.12], flat: 1}); }
-  rocks = new Field(THREE, U, scene, kitGeo(THREE, rock), {n: LOW ? 9 : 14, cell: 520, range: LOW ? 2300 : 3600, alt: 9000, seed: 67, wide: 330, fill(x, z, a, b, s, q) {
+  rocks = new Field(THREE, U, scene, kitGeo(THREE, rock), {n: LOW ? 9 : 14, cell: 520, range: LOW ? 2300 : 3600, alt: 9000, seed: 67, rock: 14, moss: '.85', wide: 330, fill(x, z, a, b, s, q) {
     const w = T.vn(x / 2600 + 5, z / 2600) + b * .55; if (s.h < 12 || s.lake > .2 || w < (s.wk > .4 ? .12 : .42)) return; const c = STONE[s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4]; q[0] = 70 + a * b * 230; q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = -q[0] * .06;
   }}); fields.push(rocks);
   // Mineral shards: crystals, ice and basalt spikes.
@@ -108,7 +129,7 @@ export function create(THREE, U, scene, LOW) {
     if (!c || w < .25) return; q[0] = c[3] * (.35 + b * b * 1.3); q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = -1;
   }}));
   const stone = new THREE.DodecahedronGeometry(1, 1); { const p = stone.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .8 + .35 * T.hash(Math.round(x * 9) + 40, Math.round(y * 9) + Math.round(z * 9) * 7 + 90); p.setXYZ(i, x * k * 1.15, y * k * .7, z * k); } }
-  fields.push(new Field(THREE, U, scene, kitGeo(THREE, [{g: stone, c: up, flat: 1}]), {n: LOW ? 16 : 24, cell: 46, range: LOW ? 360 : 540, alt: 1200, seed: 29, fill(x, z, a, b, s, q) {
+  fields.push(new Field(THREE, U, scene, kitGeo(THREE, [{g: stone, c: up, flat: 1}]), {n: LOW ? 16 : 24, cell: 46, range: LOW ? 360 : 540, alt: 1200, seed: 29, rock: 3, moss: '.6', fill(x, z, a, b, s, q) {
     if (a < .35 || s.lake > .3) return; const c = STONE[s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4]; q[0] = .8 + b * b * b * 9; q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = q[0] * .1;
   }}));
   const blade = (r, l) => { const g = new THREE.BufferGeometry(), c = Math.cos(r), s = Math.sin(r); g.setAttribute('position', new THREE.Float32BufferAttribute([-.09 * c, 0, -.09 * s, .09 * c, 0, .09 * s, .3 * s + l, 1, -.3 * c], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); return g; };

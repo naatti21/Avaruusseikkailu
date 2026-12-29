@@ -5,15 +5,17 @@ export const TYPES = {
   gates: {name: 'Porttirata', what: 'Lennä porttien läpi järjestyksessä. Aika käynnistyy ensimmäisestä portista. Ohi lennetystä portista tulee 4 sekuntia lisää.', col: '#7ad4ff'},
   catch: {name: 'Putoavat kapselit', what: 'Satelliitti hajosi. Nappaa kapselit ilmasta ennen kuin ne osuvat maahan.', col: '#ffd27a'},
   drop: {name: 'Tarkkuuspudotus', what: 'Pudota tarvikelaatikko kolmeen maaliin lennosta. Valorengas maassa näyttää, mihin laatikko osuisi nyt.', col: '#b7f07a'},
-  whale: {name: 'Taivasvalas', what: 'Pysy valaan lähellä, kunnes mittaus on valmis. Se kiihdyttää, kun tulet liian lähelle.', col: '#c9a4ff'},
+  whale: {name: 'Taivasvalas', what: 'Kiinnitä lähettimet valaan hehkuviin kohtiin lentämällä aivan vierestä. Kun valas alkaa hehkua, väistä kauemmas: paineaalto heittää aluksen sivuun.', col: '#c9a4ff'},
 };
 export const ORDER = ['gates', 'catch', 'rescue', 'drop', 'whale'];
 export const RANKS = [{at: 0, name: 'Lentäjä'}, {at: 5, name: 'Luotsi'}, {at: 14, name: 'Tiedustelija'}, {at: 28, name: 'Kapteeni'}, {at: 48, name: 'Legenda'}];
 export const PAINTS = [{name: 'Kuura', main: null, acc: [1, .245, .014], sec: [.011, .2, .283]}, {name: 'Revontuli', main: [.05, .10, .12], acc: [.05, .95, .45], sec: [.02, .35, .30]}, {name: 'Aurinko', main: [.85, .50, .06], acc: [.10, .10, .12], sec: [.75, .72, .66]}, {name: 'Karpalo', main: [.45, .015, .03], acc: [.9, .85, .8], sec: [.12, .01, .015]}, {name: 'Legenda', main: [.62, .42, .12], acc: [.04, .04, .05], sec: [.95, .8, .45]}];
 const NAMES = ['Aino, geologi', 'Eero, mekaanikko', 'Saimi, lääkäri', 'Onni, kartoittaja', 'Lempi, biologi', 'Väinö, kaivosmies', 'Helmi, tähtitieteilijä', 'Toivo, radisti', 'Impi, kemisti', 'Urho, rakentaja', 'Kerttu, säätutkija', 'Arvo, lennokkimies'];
 export const CREW_MAX = NAMES.length, CREW_BONUS = .05;
+// Tag places on the whale: right, up, back from its centre (m). The body is about 190 m long.
+export const TAGS = [[31, 8, -44], [-31, 6, -8], [0, 30, -24], [27, 4, 22]];
 export const crewName = i => NAMES[i % NAMES.length];
-export const R_GATE = 52, R_CATCH = 120, R_WHALE = 300, WHALE_NEED = 20, FALL = 58, GRAV = 22, R_BOARD = 95, R_BASE = 260;
+export const R_GATE = 52, R_CATCH = 120, R_TAG = 48, R_PULSE = 270, WHALE_CHARGE = 1.5, FALL = 58, GRAV = 22, R_BOARD = 95, R_BASE = 260;
 
 // ---------- Progress (saved) ----------
 export const fresh = () => ({xp: 0, crew: 0, seed: 1, paint: 0, done: {}, best: {}});
@@ -63,7 +65,7 @@ export function start(o, p, env, S) {
   } else if (o.type === 'drop') {
     const c = m.spots = []; let x = o.x, z = o.z, h = Math.atan2(-(o.x - S.x), -(o.z - S.z)); for (let i = 0; i < 3; i++) { const q = findLand(env, x, z, 1000) || {x, z}; c.push({x: q.x, z: q.z, y: env.ground(q.x, q.z), pts: 0, state: 0}); h += (rnd() - .5) * 1.7; const L = 1700 + rnd() * 900; x = q.x - Math.sin(h) * L; z = q.z - Math.cos(h) * L; }
     m.total = 3; m.limit = 210; m.crate = {on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0};
-  } else if (o.type === 'whale') { m.whale = {x: o.x, z: o.z, y: env.ground(o.x, o.z) + 420, h: Math.atan2(-(o.x - S.x), -(o.z - S.z)) + 1.2, v: 170, pitch: 0, t: rnd() * 60}; m.total = WHALE_NEED; m.limit = 170 - rk * 10; }
+  } else if (o.type === 'whale') { m.whale = {x: o.x, z: o.z, y: env.ground(o.x, o.z) + 420, h: Math.atan2(-(S.x - o.x), -(S.z - o.z)), v: 230, pitch: 0, t: rnd() * 60, dash: 0, turn: rnd() < .5 ? 1 : -1, dive: 0, next: 5, charge: 0, wave: -1, struck: false}; m.total = rk > 1 ? 4 : 3; m.limit = 75; m.label = 'Lähesty valasta'; }
   else {
     let b = env.bases[0]; for (const q of env.bases) if (Math.hypot(q.x - o.x, q.z - o.z) < Math.hypot(b.x - o.x, b.z - o.z)) b = q; m.site = {x: o.x, z: o.z, y: env.ground(o.x, o.z)}; m.base = {x: b.x, z: b.z, y: env.ground(b.x, b.z)};
     const d = Math.hypot(o.x - S.x, o.z - S.z) + Math.hypot(b.x - o.x, b.z - o.z); m.limit = 75 + d / (150 + rk * 12); m.total = 2;
@@ -113,11 +115,21 @@ export function step(m, S, px, py, pz, ground, dt) {
     return m.t > m.limit ? finish(m, m.ok >= 5 ? 2 : m.ok >= 1 ? 1 : 0) : '';
   }
   if (m.type === 'whale') {
-    const w = m.whale; w.t += dt; const dx = S.x - w.x, dy = S.y - w.y, dz = S.z - w.z, d = Math.hypot(dx, dy, dz), close = d < R_WHALE;
-    w.v += ((d < 110 ? 330 : close ? 235 : d > 1400 ? 120 : 185) - w.v) * Math.min(1, dt * .8); w.h += (Math.sin(w.t * .23) * .22 + Math.sin(w.t * .61) * .12) * dt;
+    const w = m.whale; w.t += dt; const dx = S.x - w.x, dy = S.y - w.y, dz = S.z - w.z, d = Math.hypot(dx, dy, dz); let ev = '';
+    if (!m.phase) { m.t = 0; if (d < 800) { m.phase = 1; m.label = 'Lähetin 1/' + m.total; } }
+    w.dash = Math.max(0, w.dash - dt); w.v += ((w.dash ? 345 : d > 1300 ? 130 : 215) - w.v) * Math.min(1, dt * 1.4);
+    // Comes to meet the ship, then swims its own way; a tag makes it bolt, turn and dive or climb.
+    if (!m.phase) { let e = Math.atan2(-dx, -dz) - w.h; e = Math.atan2(Math.sin(e), Math.cos(e)); w.h += Math.max(-.3 * dt, Math.min(.3 * dt, e)); } else w.h += (Math.sin(w.t * .4) * .16 + (w.dash ? .42 * w.turn : 0)) * dt;
     if (w.x * w.x + w.z * w.z > 165000 ** 2) w.h = Math.atan2(w.x, w.z);
-    const vx = -Math.sin(w.h) * w.v, vz = -Math.cos(w.h) * w.v, want = Math.max(ground(w.x, w.z), ground(w.x + vx * 2.5, w.z + vz * 2.5)) + 330 + 190 * Math.sin(w.t * .31), vy = Math.max(-70, Math.min(90, (want - w.y) * .5)); w.x += vx * dt; w.z += vz * dt; w.y += vy * dt; w.pitch += (Math.atan2(vy, w.v) - w.pitch) * Math.min(1, dt * 2);
-    m.tx = w.x; m.ty = w.y; m.tz = w.z; m.near = close; if (close) { m.score += dt; if (m.score >= WHALE_NEED) return finish(m, m.t < m.limit * .35 ? 3 : m.t < m.limit * .62 ? 2 : 1); } return m.t > m.limit ? finish(m, 0) : '';
+    const sh = Math.sin(w.h), ch = Math.cos(w.h), vx = -sh * w.v, vz = -ch * w.v, want = Math.max(ground(w.x, w.z), ground(w.x + vx * 2.5, w.z + vz * 2.5)) + 330 + 90 * Math.sin(w.t * .5) + (w.dash ? w.dive : 0), vy = Math.max(-110, Math.min(120, (want - w.y) * .7)); w.x += vx * dt; w.z += vz * dt; w.y += vy * dt; w.pitch += (Math.atan2(vy, w.v) - w.pitch) * Math.min(1, dt * 2.5);
+    const g = TAGS[m.n]; m.tx = w.x + ch * g[0] + sh * g[2]; m.ty = w.y + g[1] - Math.sin(w.pitch) * g[2]; m.tz = w.z - sh * g[0] + ch * g[2]; m.near = d < R_PULSE;
+    if (!m.phase) return '';
+    // The shock wave: a glow that grows for WHALE_CHARGE seconds, then a front that throws the ship aside.
+    if (w.wave >= 0) { const before = w.wave; w.wave += 620 * dt; if (!w.struck && d < R_PULSE && w.wave >= d && before <= d + 40) { w.struck = true; m.hits = (m.hits || 0) + 1; ev = 'shock'; } if (w.wave > R_PULSE + 60) w.wave = -1; }
+    else if (w.charge > 0) { w.charge += dt / WHALE_CHARGE; if (w.charge >= 1) { w.charge = 0; w.wave = 0; w.struck = false; w.next = 4.2; return 'burst'; } }
+    else if ((w.next -= dt) < 0 && d < R_PULSE * 1.5) { w.charge = 1e-3; return 'charge'; }
+    if (!ev && !w.dash && (S.x - m.tx) ** 2 + (S.y - m.ty) ** 2 + (S.z - m.tz) ** 2 < R_TAG * R_TAG) { m.n++; m.ok++; if (m.n >= m.total) return finish(m, m.t < 24 + (m.total - 3) * 9 ? 3 : m.t < 44 + (m.total - 3) * 9 ? 2 : 1); w.dash = 2.8; w.turn = -w.turn; w.dive = m.n % 2 ? -170 : 190; m.label = 'Lähetin ' + (m.n + 1) + '/' + m.total; return 'tag'; }
+    return m.t > m.limit ? finish(m, 0) : ev;
   }
   const g = m.phase ? m.base : m.site;
   if (S.landed && Math.hypot(S.x - g.x, S.z - g.z) < (m.phase ? R_BASE : R_BOARD)) {

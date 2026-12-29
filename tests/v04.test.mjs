@@ -6,6 +6,7 @@ import * as T from '../v04/terrain.mjs';
 import * as B from '../v04/bases.mjs';
 import {RENDER} from '../v04/audio.mjs';
 import * as F from '../v04/flight.mjs';
+import * as X from '../v04/look.mjs';
 import * as Y from '../v04/missions.mjs';
 
 test('terrain: deterministic, land and sea both present, biomes have their character', () => {
@@ -205,4 +206,34 @@ test('rescue brings crew, stars raise the rank, and progress survives a save', (
   S.x = m.base.x; S.z = m.base.z; assert.equal(Y.step(m, S, 0, 0, 0, T.ground, 1 / 60), 'done'); p.xp = 3; const r = Y.reward(p, m, B.KINDS); assert.ok(r.crew && r.rankUp && r.n > 0); assert.equal(p.crew, 1); assert.ok(Y.boost(p) > 1);
   const back = G.restore(G.save({...G.initialState(), mis: p})); assert.deepEqual(back.mis, p);
   assert.deepEqual(G.restore(JSON.stringify({schema: 1, mis: {xp: -5, crew: 'x', paint: 4}})).mis, Y.fresh()); assert.deepEqual(G.restore(JSON.stringify({schema: 1})).mis, Y.fresh());
+});
+
+// ---------- Sky whale and picture ----------
+const whaleRun = () => {
+  const env = {sample: (x, z) => T.sample(x, z), ground: T.ground, free: () => true, bases: []}, S = {x: 1433, y: 600, z: 9000, landed: false};
+  for (let seed = 1; seed < 80; seed++) { const p = {...Y.fresh(), seed}, o = Y.offers(p, env, S.x, S.z, seed).find(q => q.type === 'whale'); if (o) return {S, m: Y.start(o, p, env, S)}; }
+  assert.fail('no whale offer');
+};
+test('whale: a transmitter goes on by flying past the glowing spot, and all of them finish the mission quickly', () => {
+  const {S, m} = whaleRun(); let tags = 0, t = 0; assert.equal(m.total, 3);
+  for (; t < 60 && !m.over; t += 1 / 30) { S.x = m.tx ?? m.whale.x; S.y = m.ty ?? m.whale.y; S.z = m.tz ?? m.whale.z; if (Y.step(m, S, S.x, S.y, S.z, T.ground, 1 / 30) === 'tag') tags++; }
+  assert.ok(m.over && m.stars === 3, `over ${m.over}, stars ${m.stars}`); assert.equal(tags, 2); assert.ok(t > 5 && t < 25, `${t}`);
+});
+test('whale: the shock wave warns first, hits a ship that stays near and misses one that gets away', () => {
+  for (const away of [false, true]) {
+    const {S, m} = whaleRun(); let charge = -1, burst = -1, hits = 0;
+    for (let t = 0; t < 30 && !m.over && !(burst >= 0 && t > burst + 1.2); t += 1 / 30) {
+      const far = away && charge >= 0 ? Y.R_PULSE + 60 : 130; S.x = m.whale.x; S.y = m.whale.y + far; S.z = m.whale.z;
+      const e = Y.step(m, S, S.x, S.y, S.z, T.ground, 1 / 30); if (e === 'charge' && charge < 0) charge = t; if (e === 'burst') burst = t; if (e === 'shock') hits++;
+    }
+    assert.ok(charge >= 0 && burst - charge >= Y.WHALE_CHARGE - .1, `${charge} ${burst}`); assert.equal(hits, away ? 0 : 1);
+  }
+});
+test('detail texture: every channel is centred, has contrast and repeats without a seam', () => {
+  const S = 256, d = X.detail(S);
+  for (let k = 0; k < 4; k++) {
+    let mean = 0, inner = 0, seam = 0; for (let i = k; i < d.length; i += 4) mean += d[i]; mean /= S * S; assert.ok(Math.abs(mean - 127.5) < 6, `channel ${k} mean ${mean}`);
+    for (let y = 0; y < S; y++) { const r = y * S * 4 + k; seam += Math.abs(d[r] - d[r + (S - 1) * 4]); inner += Math.abs(d[r + 400] - d[r + 404]); }
+    assert.ok(seam < inner * 1.6 + S, `channel ${k} seam ${seam} inner ${inner}`);
+  }
 });

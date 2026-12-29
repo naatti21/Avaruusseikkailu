@@ -115,16 +115,38 @@ export function ship(env, U) {
   root.userData.tips = A.tips; root.userData.mats = [solid]; root.userData.paint = p => { paint.uPm.value = p.main || [-1, 0, 0]; paint.uPa.value = p.acc; paint.uPs.value = p.sec; }; return root;
 }
 
-// Sky whale: a slow giant with a beating tail and glowing flanks. Nose towards -z, about 190 m long.
-export function whale() {
-  const g = new THREE.Group(), top = hex(0x7d97b4), belly = hex(0xf0f2f4), gl = [.45, .9, 1], seg = (parent, z, rings, lights) => {
-    const o = new THREE.Group(), k = new Kit(); o.position.z = z; parent.add(o); k.add(loft(rings), top); k.add(loft(rings.map(q => q.map(([x, y, zz]) => [x * .93, y > -.5 ? -.5 : y * 1.02 - .3, zz]))), belly);
-    for (const [x, y, zz, s] of lights) for (const m of [1, -1]) k.lit(new THREE.SphereGeometry(s, 8, 6), gl, x * m, y, zz); o.add(k.done()); return o; };
-  const body = seg(g, 0, [oval(-92, 1, 1, 1, -4), oval(-86, 13, 8, 9, -3), oval(-70, 23, 16, 17, -1), oval(-45, 29, 22, 22), oval(-15, 28, 22, 21), oval(12, 23, 18, 17), oval(30, 18, 14, 13)], [[21, 5, -66, 2.4], [28.5, 3, -44, 1.6], [28.8, 3, -30, 1.6], [28.5, 3, -16, 1.6], [26, 3, -2, 1.5], [23, 3, 12, 1.4]]);
-  const t1 = seg(body, 28, [oval(0, 18.3, 14.3, 13.3), oval(22, 12, 10, 9), oval(38, 8, 7, 6)], [[15.5, 2, 9, 1.3], [12, 2, 21, 1.1]]), t2 = seg(t1, 36, [oval(0, 8.3, 7.3, 6.3), oval(18, 4.5, 4.5, 4), oval(30, 2, 2, 2)], [[5.5, 1, 14, .9]]);
-  const fl = new THREE.Group(), fk = new Kit(); fl.position.z = 27; t2.add(fl); for (const s of [1, -1]) fk.add(loft([foil(0, 0, -4, 10, 1.6), foil(16 * s, 0, 2, 17, 1.3), foil(33 * s, 1, 16, 25, .5)]), top); fl.add(fk.done());
-  const fins = []; for (const s of [1, -1]) { const f = new THREE.Group(), k = new Kit(); f.position.set(25 * s, -8, -48); k.add(loft([foil(0, 0, -9, 12, 2.6), foil(28 * s, -4, 2, 20, 2), foil(58 * s, -6, 22, 32, .7)]), top); f.add(k.done()); body.add(f); fins.push(f); }
-  return {g, tick(t, v) { const w = t * (1.1 + v * .004), a = .16; body.rotation.x = Math.sin(w) * .035; t1.rotation.x = Math.sin(w - .7) * a; t2.rotation.x = Math.sin(w - 1.4) * a * 1.6; fl.rotation.x = Math.sin(w - 2.1) * a * 2.3; fins[0].rotation.z = Math.sin(w * .5) * .28 - .1; fins[1].rotation.z = -fins[0].rotation.z; }};
+// Sky whale: a slow giant with a beating tail. Skin, throat grooves and light veins are computed from the position.
+// uGlow swells before a shock wave. Nose towards -z, about 190 m long.
+export function whale(U, glow, spots) {
+  const uG = {value: 0}, skin = new THREE.MeshStandardMaterial({color: 0xffffff, metalness: .05, roughness: .55, side: THREE.DoubleSide});
+  skin.onBeforeCompile = sh => {
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uGlow = uG;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aZ;varying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=vec3(position.xy,position.z+aZ);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vO;uniform float uTime,uGlow;float hw(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5);}
+float nw(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hw(i),hw(i+vec3(1,0,0)),f.x),mix(hw(i+vec3(0,1,0)),hw(i+vec3(1,1,0)),f.x),f.y),mix(mix(hw(i+vec3(0,0,1)),hw(i+vec3(1,0,1)),f.x),mix(hw(i+vec3(0,1,1)),hw(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+ float n1=nw(vO*.09),n2=nw(vO*.5),n3=nw(vO*1.7);float side=smoothstep(-6.,3.,vO.y+n1*7.-3.5);vec3 top=mix(vec3(.035,.085,.16),vec3(.09,.21,.30),n1);
+ top=mix(top,vec3(.42,.62,.68),smoothstep(.70,.80,n2)*.7);vec3 bel=mix(vec3(.62,.68,.70),vec3(.80,.80,.74),n2);bel*=1.-.45*smoothstep(.6,.95,abs(sin(vO.x*.85)))*step(vO.z,10.)*step(abs(vO.x),30.)*smoothstep(-90.,-70.,vO.z);
+ diffuseColor.rgb=mix(bel,top,side)*(.82+.36*n3);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+ float vein=smoothstep(.07,.0,abs(nw(vO*vec3(.07,.07,.045)+3.)-.5))*side;float run=.35+.65*pow(.5+.5*sin(vO.z*.09-uTime*2.4),3.);
+ totalEmissiveRadiance+=mix(vec3(.10,.75,1.),vec3(1.,.55,.16),min(uGlow*1.4,1.))*vein*(run*.9+uGlow*1.1)+vec3(1.,.45,.15)*uGlow*uGlow*.10;`);
+  };
+  const seg = (parent, z, abs, rings) => { const g = new THREE.Group(); g.position.z = z; parent.add(g); const m = loft(rings); m.setAttribute('aZ', new THREE.Float32BufferAttribute(new Float32Array(m.attributes.position.count).fill(abs), 1)); g.add(new THREE.Mesh(m, skin)); return g; };
+  const O = (z, w, t, b, y = 0) => oval(z, w, t, b, y, 2.2, 36), root = new THREE.Group();
+  const body = seg(root, 0, 0, [O(-94, .6, .5, .5, -6), O(-92, 8, 4.5, 5, -6), O(-86, 15, 9, 11, -5), O(-74, 22, 15, 20, -3), O(-58, 27, 20, 25, -1), O(-40, 29.5, 23, 25), O(-15, 28, 23, 21), O(8, 23.5, 19, 17), O(30, 18, 14, 13)]);
+  const t1 = seg(body, 28, 28, [O(0, 18.3, 14.3, 13.3), O(12, 15, 12, 11), O(24, 11, 9.8, 8.6), O(38, 7.6, 7, 6)]), t2 = seg(t1, 36, 64, [O(0, 8.1, 7.4, 6.4), O(14, 5, 5, 4.4), O(30, 2, 2.2, 2)]);
+  const fl = new THREE.Group(); fl.position.z = 27; t2.add(fl); for (const s of [1, -1]) fl.add(seg(fl, 0, 91, [foil(0, 0, -5, 9, 1.8), foil(9 * s, 0, -1, 14, 1.6), foil(20 * s, .4, 5, 20, 1.2), foil(33 * s, 1.4, 15, 25, .6), foil(40 * s, 2.2, 24, 28, .2)]));
+  const fins = []; for (const s of [1, -1]) { const f = seg(body, -48, -48, [foil(0, 0, -10, 12, 3), foil(14 * s, -2, -7, 14, 2.6), foil(30 * s, -4, 0, 19, 2), foil(47 * s, -6, 12, 28, 1.3), foil(62 * s, -7, 27, 34, .4)]); f.position.set(25 * s, -8, -48); fins.push(f); }
+  seg(body, 0, 0, [foil(-1.6, 0, 2, 22, 0).map(([x, y, z]) => [x, 17, z]), foil(-.8, 0, 9, 24, 0).map(([x, y, z]) => [x, 25, z]), foil(0, 0, 19, 27, 0).map(([x, y, z]) => [x, 33, z])]);
+  const ek = new Kit(); for (const s of [1, -1]) { ek.lit(new THREE.SphereGeometry(1.5, 12, 8), [1, .85, .5], 21.5 * s, -2, -73); } body.add(ek.done());
+  // The places to tag: the current one burns bright, tagged ones carry a green beacon.
+  const marks = spots.map(p => { const g = new THREE.Group(), a = new THREE.Sprite(new THREE.SpriteMaterial({map: glow, color: 0xffd27a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); g.position.set(p[0] * .93, p[1], p[2]); g.add(a); body.add(g); return a; });
+  return {g: root, tick(t, v, charge, n) {
+    const w = t * (1.1 + v * .003), a = .16; uG.value += ((charge > 0 ? charge : 0) - uG.value) * .25; body.rotation.x = Math.sin(w) * .035; t1.rotation.x = Math.sin(w - .7) * a; t2.rotation.x = Math.sin(w - 1.4) * a * 1.6; fl.rotation.x = Math.sin(w - 2.1) * a * 2.3; fins[0].rotation.z = Math.sin(w * .5) * .28 - .1; fins[1].rotation.z = -fins[0].rotation.z;
+    for (let i = 0; i < marks.length; i++) { const m = marks[i], cur = i === n; m.visible = n >= 0 && i <= n; const k = cur ? 26 + 9 * Math.sin(t * 7) : 11 + 5 * Math.sin(t * 4 + i); m.scale.set(k, k, 1); m.material.color.setHex(cur ? 0xffc04a : 0x5affa0); }
+  }};
 }
 // Wreck of an escape pod, a supply crate and a falling capsule for the missions.
 export function pod() { const k = new Kit(); k.add(new THREE.CylinderGeometry(3.2, 5.4, 7, 12), C.white, 0, 3, 0, .3, 0, .25).add(new THREE.CylinderGeometry(5.5, 5.5, 1.4, 12), C.orange, .8, .2, -.8, .3, 0, .25).box(7, .2, 5, C.grey, 9, 1.4, 3, .2, .5, .1).box(2, 1.6, 2, C.sand, -7, .8, 4).box(1.5, 1.2, 1.5, C.orange, -8.5, .6, 1.5, 0, .6, 0); return k.done(); }

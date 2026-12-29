@@ -10,6 +10,7 @@ import * as M from './models.mjs';
 import * as A from './audio.mjs';
 import * as F from './flight.mjs';
 import * as Y from './missions.mjs';
+import * as X from './look.mjs';
 const SKY = K.SKY;
 const THREE = window.THREE;
 const $ = id => document.getElementById(id);
@@ -19,14 +20,14 @@ const SHOW_FPS = Q.has('fps');
 
 // ---------- Renderer ----------
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({canvas, antialias: !LOW, powerPreference: 'high-performance'});
+const renderer = new THREE.WebGLRenderer({canvas, antialias: !LOW && Q.get('fx') === '0', powerPreference: 'high-performance'});
 const MAX_PR = Math.min(devicePixelRatio || 1, LOW ? 1 : 1.75); let pr = Math.min(MAX_PR, 1.25); renderer.setPixelRatio(pr);
 renderer.setClearColor(0x000000);
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(64, 1, 1, 2.5e6);
 scene.add(cam);
 const SUN = new THREE.Vector3(.55, .30, -.78).normalize();
-const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}, uDay: {value: 1}, uBase: {value: new THREE.Vector4(0, 0, 0, 0)}, uPulse: {value: new THREE.Vector4(0, 0, 0, 0)}, uLand: {value: new THREE.Vector3(0, 0, 0)}, ...T.UNI, ...K.LU};
+const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}, uDay: {value: 1}, uBase: {value: new THREE.Vector4(0, 0, 0, 0)}, uPulse: {value: new THREE.Vector4(0, 0, 0, 0)}, uLand: {value: new THREE.Vector3(0, 0, 0)}, uDet: {value: X.detailTexture(THREE, LOW ? 2 : 8)}, uOrg: {value: new THREE.Vector2()}, uRock: {value: Array.from({length: 6}, () => new THREE.Vector4(0, 0, 0, 0))}, ...T.UNI, ...K.LU};
 
 // ---------- Sky ----------
 const skyMat = new THREE.ShaderMaterial({uniforms: U, depthWrite: false, depthTest: false, side: THREE.BackSide,
@@ -86,9 +87,10 @@ void main(){
  if(th>1.35)gl_Position=vec4(0.,0.,2.,1.);
 }`;
 const terrFS = `precision highp float;
-uniform vec3 uHole;uniform vec4 uBase,uPulse;
+uniform vec3 uHole;uniform vec4 uBase,uPulse,uRock[6];
 varying vec3 vP,vN,vUp;varying vec2 vAbs;varying float vH,vSl;varying vec4 vW,vM;
 ` + SKY + `
+float snow0(float h,float n,float sl){return smoothstep(820.,1050.,h+n*90.)*smoothstep(.6,.8,sl);}
 void main(){
  if(uHole.z>0.&&abs(vAbs.x-uHole.x)<uHole.z&&abs(vAbs.y-uHole.y)<uHole.z)discard;
  vec3 V=vP-vec3(0.,uCamY,0.);float L=length(V);vec3 vd=V/L;float fd=smoothstep(2500.,200.,L);
@@ -97,7 +99,6 @@ void main(){
  if(vH>0.){float f2=smoothstep(9000.,1500.,L);vec2 g=vec2(0.);
   if(f2>0.){vec2 q=vAbs/64.;float a0=vn(q);g+=vec2(a0-vn(q+vec2(.3,0.)),a0-vn(q+vec2(0.,.3)))*.75*f2;}
   if(fd>0.){vec2 q=vAbs/13.;float a0=vn(q);g+=vec2(a0-vn(q+vec2(.3,0.)),a0-vn(q+vec2(0.,.3)))*.5*fd;}
-  float fn=smoothstep(260.,30.,L);if(fn>0.){vec2 q=vAbs/1.7;float a0=vn(q);g+=vec2(a0-vn(q+vec2(.3,0.)),a0-vn(q+vec2(0.,.3)))*.45*fn;}
   N=normalize(N+vec3(g.x,0.,g.y)*(1.25-.7*smoothstep(.8,1.,vSl))*(1.-vM.x*.8));}
  float n=vn(vAbs/45.)*.5*smoothstep(12000.,1500.,L)+vn(vAbs/9.)*.3*fd+vn(vAbs/420.)*.4;
  float sl=vSl+n*.05;
@@ -121,8 +122,13 @@ void main(){
  float gr=wp;float wd=vn(vAbs/700.+vec2(3.,0.))+vn(vAbs/190.)*.5;float wood=smoothstep(-.22,.02,wd)*smoothstep(.3,.5,gr)*smoothstep(740.,640.,vH)*step(6.,vH)*smoothstep(.62,.8,vSl);
  if(wood>0.){float far=smoothstep(1500.,2700.,L);float px=L*.0016;float c1=vn(vAbs/23.)*smoothstep(34.,9.,px),c2=vn(vAbs/61.)*smoothstep(90.,24.,px);float crown=clamp(.5+c1*.75+c2*.5,0.,1.);
   vec3 tc=mix(u_tree,u_tree2,smoothstep(.12,.42,vn(vAbs/420.+vec2(20.,0.))));col=mix(col,tc*(.35+1.15*crown),wood*mix(.28,.88,far)*mix(1.,smoothstep(.12,.4,crown),far*.6));}
- float dn=smoothstep(240.,12.,L);if(dn>0.)col*=1.+dn*(.24*vn(vAbs/2.3)+.20*vn(vAbs/.55));
- float snow=smoothstep(820.,1050.,vH+n*90.)*smoothstep(.6,.8,sl)*(1.-wv);col=mix(col,vec3(.92,.95,.98),snow);
+  // Crisp surface: blades, cracks and gravel from the detail texture at three sizes. The step towards the sun gives them relief.
+ vec2 du=vAbs-uOrg;vec2 sd=normalize(uSun.xz+1e-4);vec4 d1=texture2D(uDet,du/5.),d2=texture2D(uDet,du.yx/30.),d3=texture2D(uDet,du/360.),e1=texture2D(uDet,du/5.+sd*.006),e2=texture2D(uDet,du.yx/30.+sd.yx*.007);
+ float steep=1.-smoothstep(.70,.90,sl);float gw=(wp+wg*.25)*(1.-steep)*(1.-snow0(vH,n,sl)),iw=max(wi*(1.-steep*.6),snow0(vH,n,sl)*(1.-wv));vec4 rs=texture2D(uDet,vec2(du.x+du.y,vH*1.7)/22.);
+ vec3 mk=vec3(gw,clamp(steep+wv+wk*.4+wc*.3,0.,1.)*(1.-iw),0.);mk.z=max(0.,1.-mk.x-mk.y);
+ float da=dot(d1.rgb-.5,mk)*1.05+dot(d2.rgb-.5,mk)*.75+(d3.a-.5)*.55+(rs.g-.5)*mk.y*.7*steep;float rel1=dot(d1.rgb-e1.rgb,mk)*1.1+dot(d2.rgb-e2.rgb,mk)*1.0;
+ float dk=1.-.72*iw-.5*vM.x;if(vH>0.){col*=clamp(1.+(da+rel1*uDay)*dk,.25,2.2);col=mix(col,col*vec3(1.22,1.05,.72),clamp((d3.r-.5)*1.6+(d2.a-.5)*1.2,0.,.8)*mk.x);}
+ float snow=snow0(vH,n,sl)*(1.-wv);col=mix(col,vec3(.92,.95,.98),snow);
  float land=vM.z;col=mix(col,vec3(.78,.72,.56),smoothstep(14.,4.,vH)*step(0.,vH)*land*(1.-lake));
  vec3 em=vec3(0.);
  em+=vec3(.55,.25,.95)*vein*wc*1.4;
@@ -139,6 +145,8 @@ void main(){
  }
  float sunUp=dot(up,uSun);float lit=smoothstep(-.12,.12,sunUp);
  float cs=1.-.55*cloudS(vAbs+uSun.xz/max(uSun.y,.15)*(${T.CLOUD}.-max(vH,0.)),uTime)*smoothstep(${T.CLOUD}.,0.,vH);
+ // Long shadows of the nearest rock towers.
+ if(uDay>.02&&uSun.y>.03&&L<5000.){vec2 sh=normalize(uSun.xz);float te=uSun.y/length(uSun.xz);for(int i=0;i<6;i++){vec4 k=uRock[i];if(k.w<=0.)continue;vec2 q=k.xy-vAbs;float al=dot(q,sh);if(al<0.||al>k.w*1.1/te)continue;float hh=(vH+al*te-k.z)/k.w;float pr=abs(dot(q,vec2(-sh.y,sh.x)));float w=k.w*(.185-.09*hh);cs*=1.-.72*(1.-smoothstep(w*.8,w*1.12+al*.03,pr))*(1.-smoothstep(.92,1.04,hh));}}
  float ao=.65+.35*smoothstep(.55,.95,vSl);
   // Trodden ground and lamp light around the nearest base.
  float bd=length(vAbs-uBase.xy);if(uBase.w>0.&&bd<400.){float tr=smoothstep(135.+n*50.,60.,bd)*uBase.w;col=mix(col,vec3(.20,.165,.13)*(1.+n*.35),tr*.62);em+=col*vec3(1.,.66,.34)*(exp(-bd*bd/3200.)*.9+exp(-bd*bd/14000.)*.35)*uBase.z;}
@@ -259,6 +267,14 @@ function trailStep(dt, on) {
     t.g.attributes.position.needsUpdate = t.g.attributes.a.needsUpdate = true;
   }
 }
+// Specks in the air that stretch into streaks with speed: they show how fast the ship moves near the ground.
+const MB = 170, MN = LOW ? 110 : 240, moteU = {uW: {value: new THREE.Vector3()}, uVel: {value: new THREE.Vector3()}, uA: {value: 0}}; let motes;
+{ const g = new THREE.BufferGeometry(), p = new Float32Array(MN * 6), e = new Float32Array(MN * 2); for (let i = 0; i < MN; i++) { for (let k = 0; k < 3; k++) p[i * 6 + k] = p[i * 6 + 3 + k] = Math.random() * MB; e[i * 2 + 1] = 1; } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
+  motes = new THREE.LineSegments(g, new THREE.ShaderMaterial({uniforms: {...moteU, uDay: U.uDay}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float e;uniform vec3 uW,uVel;varying float vA;void main(){vec3 p=mod(position-uW,${MB}.)-${MB / 2}.;float d=length(p);p+=uVel*e;vA=(1.-e)*smoothstep(${MB / 2}.,30.,d)*smoothstep(6.,16.,d);vec4 q=viewMatrix*vec4(p,0.);gl_Position=projectionMatrix*vec4(q.xyz,1.);}`, fragmentShader: 'precision mediump float;varying float vA;uniform float uA,uDay;void main(){gl_FragColor=vec4(vec3(1.,.97,.86)*vA*uA*mix(.35,1.,uDay),1.);}'})); motes.frustumCulled = false; motes.renderOrder = 55; scene.add(motes); }
+let mox = 0, moy = 0, moz = 0; function moteStep(dt) {
+  const vx = (camP.x - mox) / Math.max(dt, 1e-3), vy = (camP.y - moy) / Math.max(dt, 1e-3), vz = (camP.z - moz) / Math.max(dt, 1e-3), v = Math.hypot(vx, vy, vz); mox = camP.x; moy = camP.y; moz = camP.z; const k = v > 3000 ? 0 : Math.min(.022, 30 / Math.max(v, 1)); moteU.uVel.value.set(vx * k + .12, vy * k + .12, vz * k); moteU.uW.value.set(((camP.x % MB) + MB) % MB, ((camP.y % MB) + MB) % MB, ((camP.z % MB) + MB) % MB);
+  moteU.uA.value = Math.exp(-Math.max(0, camP.y) / 5000) * Math.min(.55, .16 + v / 1700); motes.visible = v < 3000 && camP.y < 14000;
+}
 // Dust thrown up by the landing jets.
 const dust = []; for (let i = 0; i < 18; i++) { const d = new THREE.Sprite(new THREE.SpriteMaterial({map: smokeT, color: 0xc9b795, transparent: true, depthWrite: false, opacity: 0, fog: false})); d.visible = false; d.renderOrder = 30; scene.add(d); dust.push({s: d, x: 0, y: 0, z: 0, a: 0, t: 9}); } let dustT = 0, dustI = 0;
 function dustStep(dt, hover, agl) {
@@ -375,7 +391,7 @@ let archInfo = null;
 // ---------- State ----------
 let state = G.initialState();
 try { const raw = localStorage.getItem(G.STORE); if (raw) state = G.restore(raw); } catch {}
-const S = {...F.newAxes(), loop: 0, over: false, sink: 0, grab: 0, landT: 0, rise: 0, lift: 0, exit: 0, hover: 0, steer: 0, up: 0, right: 0, x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
+const S = {...F.newAxes(), loop: 0, over: false, sink: 0, grab: 0, landT: 0, rise: 0, lift: 0, exit: 0, kx: 0, ky: 0, kz: 0, hover: 0, steer: 0, up: 0, right: 0, x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
   landed: false, scan: 0, scanId: null, low: 0, lastAlt: state.pos.y, archSide: 0, auto: null, pad: false, near: null, nearD: 1e9, drill: 0, day: .06, scanCd: 0, shake: 0, heat: 0, t: 0, bump: 0};
 F.orient(S, S.yaw, S.pitch);
 const camP = new THREE.Vector3(S.x, S.y + 6, S.z + 20);
@@ -649,14 +665,16 @@ function clearMission() { mis = null; for (const k in MV) MV[k].visible = false;
 function dropMission() { if (!mis) return; state.mis.seed++; offerList = []; offerT = 25; clearMission(); persist(); }
 $('ofY').addEventListener('click', () => { if (offer) startMission(offer); }); $('ofN').addEventListener('click', () => { hideOffer(); offerT = 40; }); $('misX').addEventListener('click', dropMission);
 // Everything a mission shows is built once and reused.
-const MV = {}; let gateM, capM, spotM, whaleM;
+const MV = {}; let gateM, capM, spotM, whaleM, waveM;
 {
   const add = k => { const g = MV[k] = new THREE.Group(); g.visible = false; scene.add(g); return g; }, lit = (c, o = 1) => new THREE.MeshBasicMaterial({color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide});
   const gg = add('gates'), tor = new THREE.TorusGeometry(Y.R_GATE, 3.2, 8, 40), disc = new THREE.CircleGeometry(Y.R_GATE, 32); gateM = []; for (let i = 0; i < 14; i++) { const g = new THREE.Group(), a = new THREE.Mesh(tor, new THREE.MeshBasicMaterial({color: 0x7ad4ff, transparent: true, fog: false})), b = new THREE.Mesh(disc, lit(0x7ad4ff, .12)); g.add(a, b); gg.add(g); gateM.push({g, a, b}); }
   const cg = add('caps'), tail = new THREE.CylinderGeometry(9, 1.5, 260, 8, 1, true); capM = []; for (let i = 0; i < 7; i++) { const g = new THREE.Group(), s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xffb45a, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})), t = new THREE.Mesh(tail, lit(0xff9a40, .32)); s.scale.set(130, 130, 1); t.position.y = 135; g.add(M.capsule(), s, t); cg.add(g); capM.push(g); }
   const sg = add('spots'); spotM = []; for (let i = 0; i < 3; i++) { const g = new THREE.Group(), m = lit(0xb7f07a, .75); m.depthTest = false; for (const [a, b] of [[36, 41], [96, 100], [215, 220]]) { const q = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), m); q.rotation.x = -Math.PI / 2; g.add(q); } const c = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 700, 8, 1, true), lit(0xb7f07a, .35)); c.position.y = 350; g.add(c); sg.add(g); spotM.push({g, m, c}); }
   const re = add('reticle'), rm = lit(0xffffff, .95); rm.depthTest = false; for (const [a, b] of [[17, 22], [0, 4]]) { const q = new THREE.Mesh(new THREE.RingGeometry(a, b, 32), rm); q.rotation.x = -Math.PI / 2; re.add(q); }
-  add('crate').add(M.crate()); whaleM = M.whale(); add('whale').add(whaleM.g);
+  add('crate').add(M.crate()); whaleM = M.whale(U, glowT, Y.TAGS); add('whale').add(whaleM.g);
+  waveM = new THREE.ShaderMaterial({uniforms: {uA: {value: 1}}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN,vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'precision mediump float;varying vec3 vN,vV;uniform float uA;void main(){float r=pow(1.-abs(dot(vN,vV)),2.5);gl_FragColor=vec4(vec3(.45,.85,1.)*(r*1.4+.08)*uA,1.);}'});
+  add('wave').add(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), waveM));
   const rg = add('rescue'), beam = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 1200, 8, 1, true), lit(0xff6a5a, .4)), fl = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xff5a40, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); beam.position.y = 600; fl.position.y = 14; fl.scale.set(60, 60, 1); rg.add(M.pod(), beam, fl);
 }
 function putAt(o, x, y, z) { const c = T.curve(x - camP.x, z - camP.z, y, CUR); o.position.set(c[0], c[1], c[2]); }
@@ -670,6 +688,9 @@ function misStep(dt) {
   if (!mis) { if (S.y > 12000 || S.landed || S.auto || S.rise) return; if (offer) { offerShow -= dt; if (offerShow <= 0) { hideOffer(); offerT = 45; } } else { offerT -= dt; if (offerT <= 0) showOffer(); } return; }
   // Gates that turn out to stand inside a rock tower move above it.
   if (mis.gates) for (let i = mis.n; i < mis.total && i < mis.n + 4; i++) { const q = mis.gates[i]; if (!q.checked && Math.hypot(q.x - S.x, q.z - S.z) < 1800) { q.checked = true; const h = L.rockTop(q.x, q.z); if (h) { q.y = Math.max(q.y, T.ground(q.x, q.z) + h + 50); if (i === mis.n) mis.ty = q.y; } } }
+  // Thrown by a shock wave: the push fades within a second. The whale itself is solid.
+  if (S.kx || S.kz) { S.x += S.kx * dt; S.y += S.ky * dt; S.z += S.kz * dt; const k = Math.exp(-dt * 2.6); S.kx *= k; S.ky *= k; S.kz *= k; if (Math.abs(S.kx) + Math.abs(S.kz) < 4) S.kx = S.ky = S.kz = 0; }
+  if (mis.whale) { const w = mis.whale, dx = S.x - w.x, dy = S.y - w.y, dz = S.z - w.z, a = -Math.sin(w.h), b = -Math.cos(w.h), al = dx * a + dz * b, sx = dx - a * al, sz = dz - b * al, q = Math.hypot(sx / 33, dy / 27, sz / 33), lim = Math.sqrt(Math.max(0, 1 - (al / 100) ** 2)); if (q < lim) { const k = lim / Math.max(q, .05); S.x = w.x + a * al + sx * k; S.y = w.y + dy * k; S.z = w.z + b * al + sz * k; } }
   const ev = Y.step(mis, S, missX, missY, missZ, T.ground, dt); missX = S.x; missY = S.y; missZ = S.z; if (ev) misEvent(ev);
 }
 const TURN = {3: 'Täysosuma!', 2: 'Hyvä osuma', 1: 'Reunalla'};
@@ -677,13 +698,17 @@ function misEvent(ev) {
   if (ev === 'gate') { S.speed += 45; A.play('cargo', .8, .8 + mis.n * .07); } else if (ev === 'miss') { A.play('servo', .6, .6); note('Ohi! +4 s', 1.5); }
   else if (ev === 'caught') { A.play('cargo', .9, 1 + mis.ok * .1); note('Kapseli napattu ' + mis.ok + '/' + mis.total, 2); } else if (ev === 'lost') { A.play('thud', .4, .7, .4); note('Kapseli osui maahan', 2); }
   else if (ev === 'hit' || ev === 'off') { A.play('thud', .5); if (ev === 'hit') A.play('cargo', .8, 1.1); note((TURN[mis.spots[mis.n - 1].pts] || 'Ohi') + ' · ' + G.distLabel(mis.score), 2.5); }
+  else if (ev === 'tag') { A.play('clang', .8, 1.3); A.play('cargo', .8, .9 + mis.n * .15); A.play('call', .9, 1.5); note('Lähetin kiinni ' + mis.n + '/' + mis.total + '. Valas ryntää!', 2); }
+  else if (ev === 'charge') { A.play('call', 1, .7); note('Paineaalto tulossa, väistä kauemmas!', 1.6); }
+  else if (ev === 'burst') { A.play('boom', .8, .8); S.shake = Math.max(S.shake, .3); }
+  else if (ev === 'shock') { const w = mis.whale, d = Math.hypot(S.x - w.x, S.y - w.y, S.z - w.z) || 1; S.speed *= .45; S.shake = 1.4; S.kx = (S.x - w.x) / d * 260; S.ky = Math.abs(S.y - w.y) / d * 200 + 60; S.kz = (S.z - w.z) / d * 260; S.bank += 2.2 * (S.right < 0 ? -1 : 1); A.play('thud', 1, .8); note('Paineaalto osui!', 1.5); }
   else if (ev === 'board') { A.play('servo', .6, 1.2); note('Lentäjä kyydissä! Vie hänet tukikohtaan.', 4); MV.rescue.visible = false; }
   else endMission();
 }
 function endMission() {
   const m = mis, q = Y.reward(state.mis, m, B.KINDS); clearMission(); offerList = []; offerT = 18; const lines = [];
   if (m.stars) { state.eco.stock[q.kind] += q.n; gain(q.kind, q.n); A.play('find', .9, m.stars > 2 ? 1.1 : 1); } else A.play('servo', .7, .5);
-  if (m.type === 'gates' && m.stars) { lines.push('Aika ' + Y.clock(m.score) + (m.stars < 3 ? ', kolme tähteä ' + Y.clock(m.gold) : '')); } if (m.type === 'catch') lines.push('Kapseleita ' + m.ok + '/' + m.total); if (m.type === 'drop') lines.push('Pisteet ' + m.ok + '/9');
+  if (m.type === 'gates' && m.stars) { lines.push('Aika ' + Y.clock(m.score) + (m.stars < 3 ? ', kolme tähteä ' + Y.clock(m.gold) : '')); } if (m.type === 'catch') lines.push('Kapseleita ' + m.ok + '/' + m.total); if (m.type === 'drop') lines.push('Pisteet ' + m.ok + '/9'); if (m.type === 'whale' && m.stars) lines.push('Aika ' + Y.clock(m.t) + (m.hits ? ', osumia ' + m.hits : ', ei yhtään osumaa') + '.');
   if (!m.stars) lines.push(m.type === 'gates' ? 'Liikaa ohi menneitä portteja tai aika loppui.' : 'Tällä kertaa ei onnistunut. Uusi tehtävä tulee pian.'); if (q.crew) lines.push(q.crew + ' liittyi miehistöön: kaivokset tuottavat 5 % enemmän.'); if (q.rankUp) lines.push('Uusi arvo: ' + Y.RANKS[Y.rank(state.mis)].name + '. Uusi maalaus löytyy Tehtävät-välilehdeltä.');
   $('rsS').textContent = Y.starText(m.stars); $('rsT').textContent = m.name; $('rsP').textContent = lines.join(' '); $('result').hidden = false; resT = q.rankUp || q.crew ? 8 : 5; persist();
 }
@@ -697,12 +722,12 @@ function misDraw() {
     for (let i = 0; i < 3; i++) { const q = mis.spots[i], v = spotM[i], cur = i === mis.n; v.g.visible = i >= mis.n; if (v.g.visible) { putAt(v.g, q.x, q.y + 3, q.z); v.m.opacity = cur ? .5 + .3 * pulse : .2; v.c.material.opacity = cur ? .4 : .15; } }
     Y.impact(S, T.ground, IMP); putAt(MV.reticle, IMP[0], T.ground(IMP[0], IMP[1]) + 3, IMP[1]); MV.reticle.visible = !mis.crate.on && !S.landed; const c = mis.crate; MV.crate.visible = c.on; if (c.on) { putAt(MV.crate, c.x, c.y, c.z); MV.crate.rotation.set(t * 2, t, 0); }
   }
-  if (mis.whale) { const w = mis.whale; putAt(MV.whale, w.x, w.y, w.z); MV.whale.rotation.set(0, 0, 0); MV.whale.rotateY(w.h); MV.whale.rotateX(w.pitch); whaleM.tick(w.t, w.v); }
+  if (mis.whale) { const w = mis.whale; putAt(MV.whale, w.x, w.y, w.z); MV.whale.rotation.set(0, 0, 0); MV.whale.rotateY(w.h); MV.whale.rotateX(w.pitch); whaleM.tick(w.t, w.v, w.charge, mis.phase ? mis.n : -1); MV.wave.visible = w.wave >= 0; if (w.wave >= 0) { MV.wave.position.copy(MV.whale.position); MV.wave.scale.setScalar(Math.max(1, w.wave)); waveM.uniforms.uA.value = Math.max(0, 1 - w.wave / (Y.R_PULSE + 60)); } }
   if (mis.site && !mis.phase) { putAt(MV.rescue, mis.site.x, mis.site.y, mis.site.z); MV.rescue.children[2].material.opacity = pulse; }
 }
 function misBar(dt) {
   const show = !!mis; if ($('mis').hidden === show) $('mis').hidden = !show; if (!mis) return; MG.x = mis.tx; MG.y = mis.ty; MG.z = mis.tz; MG.name = mis.label; MG.col = mis.col; misHud -= dt; if (misHud > 0) return; misHud = .2;
-  let a = mis.label, b = Y.clock(Y.timeLeft(mis)); if (mis.type === 'gates') b = mis.n ? Y.clock(mis.t + mis.pen) + ' / ★★★ ' + Y.clock(mis.gold) : 'Lennä portista'; else if (mis.type === 'catch') { a = 'Napattu ' + mis.ok + '/' + mis.total; b = 'jäljellä ' + (mis.total - mis.n); } else if (mis.type === 'whale') a = mis.near ? 'Mitataan ' + Math.round(mis.score / Y.WHALE_NEED * 100) + ' %' : 'Seuraa valasta ' + Math.round(mis.score / Y.WHALE_NEED * 100) + ' %';
+  let a = mis.label, b = Y.clock(Y.timeLeft(mis)); if (mis.type === 'gates') b = mis.n ? Y.clock(mis.t + mis.pen) + ' / ★★★ ' + Y.clock(mis.gold) : 'Lennä portista'; else if (mis.type === 'catch') { a = 'Napattu ' + mis.ok + '/' + mis.total; b = 'jäljellä ' + (mis.total - mis.n); } else if (mis.type === 'whale') { if (!mis.phase) b = G.distLabel(Math.hypot(mis.whale.x - S.x, mis.whale.z - S.z)); if (mis.whale.charge > 0) a = 'VÄISTÄ!'; }
   txt($('misT'), a); txt($('misP'), b);
 }
 let paintIx = -1; function applyPaint() { if (paintIx === state.mis.paint) return; paintIx = state.mis.paint; shipM.userData.paint(Y.PAINTS[paintIx]); }
@@ -919,13 +944,21 @@ function adapt(dt) {
   ftSum += dt; ftN++; qT += dt; if (qT < 2) return;
   const avg = ftSum / ftN; ftSum = ftN = qT = 0;
   if (avg > 1 / 52 && N === 88 && pr < 1.2) setGrid(64);          // first the finer ground mesh goes, then resolution
+  else if (avg > 1 / 46 && fxOn && pr < 1.05) fxOn = false;       // then the light effects
   else if (avg > 1 / 40 && pr > .6) { pr = Math.max(.6, pr - .15); renderer.setPixelRatio(pr); resize(); }
   else if (avg > 1 / 40) { L.trim(); if (clouds[1]) clouds[1].visible = false; }
   else if (avg < 1 / 57 && pr < MAX_PR) { pr = Math.min(MAX_PR, pr + .1); renderer.setPixelRatio(pr); resize(); }
   if (SHOW_FPS) { $('fps').hidden = false; $('fps').textContent = Math.round(1 / avg) + ' FPS · ' + pr.toFixed(2) + 'x'; }
   window.__v04.fps = Math.round(1 / avg);
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+const fx = Q.get('fx') === '0' ? null : X.post(THREE, renderer, LOW); let fxOn = !!fx;
+function draw() {
+  if (!fxOn) { renderer.setRenderTarget(null); renderer.render(scene, cam); return; }
+  proj.copy(SUN).multiplyScalar(1000).add(cam.position).project(cam); const sx = proj.x * .5 + .5, sy = proj.y * .5 + .5, off = Math.max(0, Math.abs(proj.x) - 1, Math.abs(proj.y) - 1), st = proj.z < 1 ? Math.max(0, 1 - off * 1.4) * Math.min(1, Math.max(0, SUN.y + .06) * 9) * (.35 + .65 * Math.exp(-Math.max(camP.y, 0) / 9000)) : 0;
+  fxBoost += ((AX.boost && !S.landed && !S.auto && mode === 'fly' ? 1 : 0) - fxBoost) * .12; fx.render(scene, cam, sx, sy, st, fxBoost + Math.min(.35, S.shake * .3), U.uDay.value);
+}
+let fxBoost = 0;
+function resize() { renderer.setSize(innerWidth, innerHeight, false); if (fx) fx.size(innerWidth * pr, innerHeight * pr); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // ---------- Loop ----------
@@ -937,7 +970,7 @@ function frame(now) {
   hud(info);
   if (noteT > 0) { noteT -= dt; if (noteT <= 0) $('note').style.opacity = 0; }
   adapt(raw || dt);          // before drawing: resizing clears the canvas, which showed as a black frame
-  renderer.render(scene, cam);
+  draw();
   requestAnimationFrame(frame);
 }
 // Day and night: about ten minutes of light and four of dusk, aurora and lamplight.
@@ -953,7 +986,8 @@ function step(dt) {
   sunStep(mode === 'fly' ? dt : 0);
   updateCamera(dt);
   U.uCam.value.set(camP.x, camP.z); U.uCamY.value = camP.y; U.uTime.value = S.t;
-  updateLevels(camP.x, camP.z, camP.y);
+  U.uOrg.value.set(Math.floor(camP.x / 360) * 360, Math.floor(camP.z / 360) * 360); L.nearRocks(camP.x, camP.z, U.uRock.value);
+  updateLevels(camP.x, camP.z, camP.y); moteStep(dt);
   sky.position.copy(cam.position);
   placeProps(); misDraw();
   L.update(camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), S.t, S.yaw);
@@ -988,6 +1022,6 @@ $('go').addEventListener('click', () => {
   else if (!Object.keys(state.eco.sites).length) note('Skannaa maasto ja perusta ensimmäinen tukikohta.', 5);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); else if (!document.hidden && mode === 'fly') catchUp(); A.suspend(document.hidden); });
-window.__v04 = {S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, Y, startMission, makeOffers, showOffer, misLand, get mis() { return mis; }, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, step, fly, hud, fps: 0, get pr() { return pr; },
+window.__v04 = {S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, Y, startMission, makeOffers, showOffer, misLand, get mis() { return mis; }, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, draw, step, fly, hud, fps: 0, get pr() { return pr; },
   start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, rise: 0}); F.orient(S, yaw, pitch); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
 requestAnimationFrame(frame);

@@ -10,7 +10,7 @@ export const LU = Object.fromEntries(NAMES.map(n => ['u_' + n, {value: [0, 0, 0]
 export function setLook(i) { for (const n of NAMES) for (let k = 0; k < 3; k++) LU['u_' + n].value[k] = LOOK[i][n][k]; }
 setLook(0);
 export const SKY = T.GLSL + `
-uniform vec3 uSun;uniform float uCamY;uniform float uTime;uniform vec2 uCam;uniform float uDay;
+uniform sampler2D uDet;uniform vec2 uOrg;uniform vec3 uSun;uniform float uCamY;uniform float uTime;uniform vec2 uCam;uniform float uDay;
 uniform vec3 ${NAMES.map(n => 'u_' + n).join(',')};
 const vec3 GIANT=vec3(-.62,.36,-.70);
 vec3 tm(vec3 c){c*=.95;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);float l=dot(c,vec3(.299,.587,.114));return clamp(pow(max(mix(vec3(l),c,1.16),0.),vec3(1./1.18)),0.,1.);}
@@ -28,5 +28,5 @@ vec3 fogCol(vec3 d,float hc){
 // Light on a surface with normal N: sun, sky fill, gas giant's reflected light at night.
 vec3 light(vec3 N,float sh){float nl=max(dot(N,uSun),0.)*smoothstep(-.06,.10,uSun.y);
  vec3 sc=mix(vec3(1.,.50,.22),vec3(1.,.93,.80),smoothstep(0.,.35,uSun.y));
- return sc*2.1*nl*sh+mix(vec3(.075,.105,.19),mix(u_zen,u_hor,.55)*.62,uDay)*(.62+.38*N.y)+vec3(.34,.40,.58)*(1.-uDay)*max(dot(N,GIANT),0.);}
+ return sc*2.1*nl*sh+mix(vec3(.115,.155,.27),mix(u_zen,u_hor,.55)*.62,uDay)*(.62+.38*N.y)+vec3(.34,.40,.58)*(1.-uDay)*max(dot(N,GIANT),0.);}
 `;
