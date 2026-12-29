@@ -7,6 +7,8 @@ const read=f=>readFileSync(new URL('../v04/'+f,import.meta.url),'utf8');
 function inline(file,name){
   const src=read(file).replace(/^import .*$/gm,'');
   const names=[...src.matchAll(/^export (?:const|function) (\w+)/gm)].map(m=>m[1]);
+  // Only the first name of an `export const a = 1, b = 2` line is seen above, so stop if the game uses a name that is missing.
+  for(const [,n] of app.matchAll(new RegExp('(?<![\\w.$])'+name+'\\.(\\w+)','g')))if(!names.includes(n)&&new RegExp('^export const .*, '+n+' = ','m').test(src))throw new Error(file+': '+name+'.'+n+' is not exported on a line of its own');
   return 'const '+name+'=(()=>{'+src.replace(/^export /gm,'')+'\nreturn {'+names.join(',')+'};})();';
 }
 const app=read('app.mjs').replace(/^import .*$/gm,'');

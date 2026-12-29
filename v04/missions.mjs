@@ -11,11 +11,20 @@ export const ORDER = ['gates', 'catch', 'rescue', 'drop', 'whale'];
 export const RANKS = [{at: 0, name: 'Lentäjä'}, {at: 5, name: 'Luotsi'}, {at: 14, name: 'Tiedustelija'}, {at: 28, name: 'Kapteeni'}, {at: 48, name: 'Legenda'}];
 export const PAINTS = [{name: 'Kuura', main: null, acc: [1, .245, .014], sec: [.011, .2, .283]}, {name: 'Revontuli', main: [.05, .10, .12], acc: [.05, .95, .45], sec: [.02, .35, .30]}, {name: 'Aurinko', main: [.85, .50, .06], acc: [.10, .10, .12], sec: [.75, .72, .66]}, {name: 'Karpalo', main: [.45, .015, .03], acc: [.9, .85, .8], sec: [.12, .01, .015]}, {name: 'Legenda', main: [.62, .42, .12], acc: [.04, .04, .05], sec: [.95, .8, .45]}];
 const NAMES = ['Aino, geologi', 'Eero, mekaanikko', 'Saimi, lääkäri', 'Onni, kartoittaja', 'Lempi, biologi', 'Väinö, kaivosmies', 'Helmi, tähtitieteilijä', 'Toivo, radisti', 'Impi, kemisti', 'Urho, rakentaja', 'Kerttu, säätutkija', 'Arvo, lennokkimies'];
-export const CREW_MAX = NAMES.length, CREW_BONUS = .05;
+export const CREW_MAX = NAMES.length;
+export const CREW_BONUS = .05;
 // Tag places on the whale: right, up, back from its centre (m). The body is about 190 m long.
 export const TAGS = [[31, 8, -44], [-31, 6, -8], [0, 30, -24], [27, 4, 22]];
 export const crewName = i => NAMES[i % NAMES.length];
-export const R_GATE = 52, R_CATCH = 120, R_TAG = 48, R_PULSE = 270, WHALE_CHARGE = 1.5, FALL = 58, GRAV = 22, R_BOARD = 95, R_BASE = 260;
+export const R_GATE = 52;
+export const R_CATCH = 120;
+export const R_TAG = 48;
+export const R_PULSE = 270;
+export const WHALE_CHARGE = 1.5;
+export const FALL = 58;
+export const GRAV = 22;
+export const R_BOARD = 95;
+export const R_BASE = 260;
 
 // ---------- Progress (saved) ----------
 export const fresh = () => ({xp: 0, crew: 0, seed: 1, paint: 0, done: {}, best: {}});

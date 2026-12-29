@@ -780,7 +780,7 @@ function doBuild(s, m) {
   if (Math.hypot(S.x - s.x - M.SPOT.plate[0], S.z - s.z - M.SPOT.plate[1]) < 9) S.pad = true;
   for (let i = 0; i < 5; i++) A.play('clang', .55 - i * .05, .8 + ((i * 7) % 5) * .13, i * .55 + .1); A.play('servo', .5, .7); S.shake = .3;
   if (m === 'radar') { const f = revealAt(s.x, s.z, B.RADAR_RANGE); note('Tutka paljasti ' + f.length + ' uutta esiintymää.', 4); }
-  else if (m === 'mast') setTimeout(() => showCard(state.planet ? 'Vastaus taivaalta' : 'Reitti Louhelle', state.planet ? G.FINALE2 : 'Masto lukittuu tornin signaaliin. Louhen kaasukehä on kuuma, joten alus tarvitsee lämpökilven. Matka alkaa Kartta-näkymästä.'), 3600);
+  else if (m === 'mast') { const far = state.planet; setTimeout(() => showCard(far ? 'Vastaus taivaalta' : 'Reitti Louhelle', far ? G.FINALE2 : 'Masto lukittuu tornin signaaliin. Louhen kaasukehä on kuuma, joten alus tarvitsee lämpökilven. Matka alkaa Kartta-näkymästä.'), 3600); }
   else note(B.MODULES[m].name + ' valmistuu.', 3);
   persist(); closeBase();
 }
