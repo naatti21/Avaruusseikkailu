@@ -5,7 +5,7 @@ export const newAxes = () => ({q: [0, 0, 0, 1], f: [0, 0, -1], u: [0, 1, 0], r: 
 
 export function axes(o) {
   const q = o.q, n = 1 / Math.hypot(q[0], q[1], q[2], q[3]); for (let i = 0; i < 4; i++) q[i] *= n;
-  const [x, y, z, w] = q, f = o.f, u = o.u, r = o.r;
+  const x = q[0], y = q[1], z = q[2], w = q[3], f = o.f, u = o.u, r = o.r;
   r[0] = 1 - 2 * (y * y + z * z); r[1] = 2 * (x * y + w * z); r[2] = 2 * (x * z - w * y);
   u[0] = 2 * (x * y - w * z); u[1] = 1 - 2 * (x * x + z * z); u[2] = 2 * (y * z + w * x);
   f[0] = -2 * (x * z + w * y); f[1] = -2 * (y * z - w * x); f[2] = -(1 - 2 * (x * x + y * y));
@@ -17,7 +17,7 @@ export function orient(o, yaw, pitch) {
 }
 // Turn about the ship's own axis: 0 = right wing (pitch), 1 = roof (yaw), 2 = tail (roll).
 export function turn(o, axis, ang) {
-  const q = o.q, s = Math.sin(ang / 2), c = Math.cos(ang / 2), [x, y, z, w] = q;
+  const q = o.q, s = Math.sin(ang / 2), c = Math.cos(ang / 2), x = q[0], y = q[1], z = q[2], w = q[3];
   if (axis === 0) { q[0] = x * c + w * s; q[1] = y * c + z * s; q[2] = z * c - y * s; q[3] = w * c - x * s; }
   else if (axis === 1) { q[0] = x * c - z * s; q[1] = y * c + w * s; q[2] = z * c + x * s; q[3] = w * c - y * s; }
   else { q[0] = x * c + y * s; q[1] = y * c - x * s; q[2] = z * c + w * s; q[3] = w * c - z * s; }

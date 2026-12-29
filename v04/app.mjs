@@ -751,8 +751,8 @@ function fly(dt) {
   if (inside && S.scanId !== inside.id) { S.scanId = inside.id; S.scan = 0; }
   S.scan = G.scanStep(S.scan, !!inside, dt);
   if (S.scan >= 1 && inside) {
-    state = G.discover(state, inside.id); S.scan = 0; S.scanId = null; chime(); persist();
-    const kd = B.KINDS[LM.indexOf(inside) % 4]; state.eco.stock[kd] += 40; gain(kd, 40); goalDirty();
+    state = G.discover(state, inside.id); S.scan = 0; S.scanId = null; chime();
+    const kd = B.KINDS[LM.indexOf(inside) % 4]; state.eco.stock[kd] += 40; gain(kd, 40); goalDirty(); persist();
     showCard(inside.name, inside.log + (inside.id === G.towerId(state.planet) ? ' Löysit signaalimaston piirustukset.' : ''));
   }
   if (S.scanCd > 0) S.scanCd = Math.max(0, S.scanCd - dt);

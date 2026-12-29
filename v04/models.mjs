@@ -104,8 +104,9 @@ export function ship(env, U) {
   // dt, thrust 0..1, boost 0..1, stick right/up, speed share 0..1 of wing sweep, hover 0..1, time
   let sweep = 0, bo = 0, th = 0, el = 0, ai = 0, ho = 0;
   root.userData.step = (dt, thrust, boost, right, up, fast, hover, gearDown) => {
-    const k = v => Math.min(1, dt * v); sweep += (fast - sweep) * k(1.4); bo += (boost - bo) * k(6); th += (thrust - th) * k(5); el += (up - el) * k(9); ai += (right - ai) * k(9); ho += (hover - ho) * k(5);
-    for (const [w, s] of A.wings) w.rotation.y = -s * (sweep * .62 - .08); for (const [f, s] of A.flaps) f.rotation.x = -el * .5 + ai * s * .45 - ho * .5;
+    // Runs every frame: plain numbers and index loops only.
+    const k5 = Math.min(1, dt * 5), k9 = Math.min(1, dt * 9); sweep += (fast - sweep) * Math.min(1, dt * 1.4); bo += (boost - bo) * Math.min(1, dt * 6); th += (thrust - th) * k5; el += (up - el) * k9; ai += (right - ai) * k9; ho += (hover - ho) * k5;
+    for (let i = 0; i < 2; i++) { const s = A.wings[i][1]; A.wings[i][0].rotation.y = -s * (sweep * .62 - .08); A.flaps[i][0].rotation.x = -el * .5 + ai * s * .45 - ho * .5; }
     for (const p of A.petals) p.scale.x = p.scale.y = .9 + th * .06 + bo * .16; for (const f of A.flames) { f.material.uniforms.uT.value = th; f.material.uniforms.uB.value = bo; f.visible = th > .02 || bo > .02; }
     for (const f of A.lift) { f.visible = ho > .05; f.material.uniforms.uT.value = ho * .28; } A.gear.visible = gearDown;
   };
