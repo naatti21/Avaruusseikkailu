@@ -154,7 +154,7 @@ float cloudS(vec2 p,float t){return smoothstep(.08,.34,fbm((p+vec2(t*9.,0.))/500
 float cloudD(vec2 p,float t){return smoothstep(.08,.34,fbm((p+vec2(t*9.,0.))/5000.+vec2(2.,6.),5))*smoothstep(-.25,.25,fbm(p/40000.+vec2(5.,1.),2));}
 // Haze along a view ray through an exponential atmosphere (scale height 6 km).
 float haze(float hc,float hp,float L){float H=6000.;float a=exp(-max(hc,0.)/H),b=exp(-max(hp,0.)/H);
- float dh=hp-hc;float I=abs(dh)<1.?L*a:L*H*(a-b)/dh;return 1.-exp(-I/60000.);}
+ float dh=hp-hc;float I=abs(dh)<1.?L*a:L*H*(a-b)/dh;return 1.-exp(-I/85000.);}
 `;
 // Same mapping in JS, for objects placed on the planet.
 export function curve(rx, rz, h, out = []) {

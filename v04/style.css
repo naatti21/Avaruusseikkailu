@@ -79,3 +79,6 @@ button:disabled{opacity:.6;cursor:default}[hidden]{display:none!important}
 @media (min-width:800px){#res{left:calc(50% - 210px)}#res,#goal{top:calc(env(safe-area-inset-top) + 8px)}#goal{top:calc(env(safe-area-inset-top) + 54px);left:calc(50% - 210px);text-align:center}#note{top:84px}#tgt{max-width:280px}#top{align-items:flex-start}#stats{order:3}#acts{bottom:40px}}
 @media (orientation:landscape) and (max-height:500px){#res{left:calc(50% - 170px);right:auto;width:340px;top:8px}#goal{left:calc(50% - 170px);right:auto;width:340px;top:50px;text-align:center}#note{top:72px}#acts{bottom:14px}#stats{order:3}#tgt{max-width:190px}}
 @media (orientation:landscape) and (max-height:500px){#stick{width:112px;height:112px}#knob{left:31px;top:31px}#thr{height:118px}#boost{width:60px;height:60px;right:76px}}
+@media (orientation:landscape) and (max-height:500px) and (max-width:760px){#res,#goal{left:calc(50% - 150px);width:270px}#res b{font-size:12px}#tgt{max-width:150px}}
+@media (min-width:800px) and (max-width:1020px) and (min-height:501px){#tgt{max-width:calc(50vw - 226px)}}
+#acts button[data-a=here]{font-size:13px;padding:8px 13px;background:rgba(10,20,28,.5)}

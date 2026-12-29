@@ -3,9 +3,10 @@
 import * as T from './terrain.mjs';
 import {SKY, LOOK} from './sky.mjs';
 
-const VS = (o) => `precision highp float;attribute vec4 iP,iC;attribute vec3 color;varying vec3 vN,vC,vV;varying float vL,vG;
+const VS = (o) => `precision highp float;uniform vec3 uLand;attribute vec4 iP,iC;attribute vec3 color;varying vec3 vN,vC,vV;varying float vL,vG;
 ` + SKY + `
-void main(){vec2 rel=iP.xz-uCam;float d=length(rel);float s=iP.w*(1.-smoothstep(${(o.range * .78).toFixed(1)},${o.range.toFixed(1)},d));
+void main(){vec2 rel=iP.xz-uCam;float d=length(rel);float s=iP.w*(1.-smoothstep(${(o.range * .78).toFixed(1)},${o.range.toFixed(1)},d));${o.from ? `s*=smoothstep(${(o.from * .60).toFixed(1)},${(o.from * .78).toFixed(1)},d);` : ''}
+ if(uLand.z>0.)s*=smoothstep(uLand.z*.6,uLand.z,distance(iP.xz,uLand.xy));
  vec3 p=position;float cr=cos(iC.w),sr=sin(iC.w);
  ${o.float ? 'float ph=uTime*.9+iC.w*7.;float pu=sin(ph)*.5+.5;p.xz*=p.y>-.05?1.+.12*pu:1.;p.y*=p.y<0.?1.+.10*sin(ph+p.y*2.):1.-.10*pu;p.xz+=vec2(sin(uTime*.7+p.y*1.6+iC.w),cos(uTime*.6+p.y*1.3))*.10*max(-p.y,0.);' : `float sw=${o.sway || '0.'}*max(p.y,0.);p.xz+=vec2(sin(uTime*1.3+iP.x*.05),cos(uTime*1.1+iP.z*.04))*sw;`}
  p=vec3(p.x*cr-p.z*sr,p.y,p.x*sr+p.z*cr)*s;vN=vec3(normal.x*cr-normal.z*sr,normal.y,normal.x*sr+normal.z*cr);
@@ -34,6 +35,7 @@ const smp = {};
 // Constant colours (and size) by ground type: fill() runs in the frame loop and must not allocate.
 const SHARD = [[.42, .20, .86, 34], [.45, .74, .95, 17], [.05, .04, .045, 24]];
 const STONE = [[.07, .06, .06], [.62, .74, .84], [.24, .18, .36], [.50, .22, .11], [.32, .29, .25]];
+const BUSH = [[.72, .52, .10], [.30, .55, .75], [.40, .22, .72]];
 // Share of green ground at a point; the same geyser fade as in the terrain shader.
 function greenery(s, x, z) { const d = Math.hypot(x - T.BIOME.geyser[0], z - T.BIOME.geyser[1]) + T.vn(x / 2100, z / 2100) * 1900, k = Math.min(1, Math.max(0, (d - 2600) / 5000)); return 1 - s.wi - s.wc - s.wk - s.wv - s.wg * (1 - k * k * (3 - 2 * k)); }
 class Field {
@@ -43,30 +45,37 @@ class Field {
     const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geo.attributes[k]); g.instanceCount = N;
     this.P = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.C = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.P.setUsage(THREE.DynamicDrawUsage); this.C.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iP', this.P); g.setAttribute('iC', this.C);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, vertexShader: VS(o), fragmentShader: FS(o), side: THREE.DoubleSide, transparent: !!o.float, depthWrite: !o.float}));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = o.float ? 60 : 15; scene.add(this.mesh); this.scan = 0; this.out = [0, 0, 0, 0, 0];
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = o.float ? 60 : 15; scene.add(this.mesh); this.scan = 0; this.dirty = false; this.tick = 0; this.out = [0, 0, 0, 0, 0];
   }
   reset() { this.cx.fill(-1e9); this.P.array.fill(0); this.P.needsUpdate = true; }
   update(x, z, agl, budget) {
     const o = this.o; this.mesh.visible = agl < o.alt; if (!this.mesh.visible) return;
-    const n = this.n, N = n * n, bx = Math.floor(x / this.cell) - (n >> 1), bz = Math.floor(z / this.cell) - (n >> 1); let left = budget, dirty = false;
-    for (let k = 0; k < N && left > 0; k++) {
+    const n = this.n, N = n * n, bx = Math.floor(x / this.cell) - (n >> 1), bz = Math.floor(z / this.cell) - (n >> 1); let left = budget; const most = Math.min(N, 1600);
+    for (let k = 0; k < most && left > 0; k++) {
       const i = this.scan; this.scan = (i + 1) % N; const a = i % n, b = (i / n) | 0;
       const gx = bx + (((a - bx) % n) + n) % n, gz = bz + (((b - bz) % n) + n) % n;
       if (this.cx[i] === gx && this.cz[i] === gz) continue;
-      this.cx[i] = gx; this.cz[i] = gz; left--; dirty = true;
+      this.cx[i] = gx; this.cz[i] = gz; left--; this.dirty = true;
       const r1 = T.hash(gx * 1.7 + o.seed, gz * 2.3), r2 = T.hash(gx + 9.1, gz - 3.3 + o.seed), px = (gx + r1) * this.cell, pz = (gz + r2) * this.cell, s = T.sample(px, pz, smp), q = this.out;
-      q[0] = q[4] = 0; if ((s.h > 6 && s.lava < .05 || o.float) && !near(px, pz)) o.fill(px, pz, r1, r2, s, q);
+      q[0] = q[4] = 0; if ((s.h > 6 && s.lava < .05 || o.float) && !near(px, pz, o.wide || 0)) o.fill(px, pz, r1, r2, s, q);
       const j = i * 4, p = this.P.array, c = this.C.array; p[j] = px; p[j + 1] = Math.max(s.h, 0) + q[4]; p[j + 2] = pz; p[j + 3] = q[0]; c[j] = q[1]; c[j + 1] = q[2]; c[j + 2] = q[3]; c[j + 3] = r1 * 40;
     }
-    if (dirty) { this.P.needsUpdate = true; this.C.needsUpdate = true; }
+    // Big fields are sent to the GPU less often.
+    this.tick++; if (this.dirty && (N < 3000 || this.tick % 6 === 0)) { this.dirty = false; this.P.needsUpdate = true; this.C.needsUpdate = true; }
   }
 }
 // Keep plants off the base sites and landmarks.
-let clear = []; const near = (x, z) => { for (let i = 0; i < clear.length; i++) { const c = clear[i], dx = c.x - x, dz = c.z - z; if (dx * dx + dz * dz < c.r * c.r) return true; } return false; };
+let clear = []; const near = (x, z, w) => { for (let i = 0; i < clear.length; i++) { const c = clear[i], dx = c.x - x, dz = c.z - z; if (dx * dx + dz * dz < (c.r + w) * (c.r + w)) return true; } return false; };
 let look = LOOK[0];
 export function setPlanet(i, spots) { look = LOOK[i]; clear = spots; for (const f of fields) f.reset(); if (flocks) flocks.anchor.fill(1e9); }
 
-const fields = []; let flocks = null, slim = false;
+const fields = []; let flocks = null, slim = false, rocks = null;
+// Rock towers near a point. rockTop: height above the ground there (for the autopilot); rockHit: pushes a point out of a tower.
+export function rockTop(x, z) { const p = rocks.P.array; let t = 0; for (let i = 0; i < p.length; i += 4) { const s = p[i + 3]; if (!s) continue; const dx = p[i] - x, dz = p[i + 2] - z, r = s * .3 + 25; if (dx * dx + dz * dz < r * r) t = Math.max(t, s + 15); } return t; }
+export function rockHit(x, y, z, out) {
+  const p = rocks.P.array; for (let i = 0; i < p.length; i += 4) { const s = p[i + 3]; if (!s) continue; const dx = x - p[i], dz = z - p[i + 2], h = (y - p[i + 1]) / s; if (h > 1 || h < 0) continue; const r = s * (.2 - .11 * h) + 4, d = Math.hypot(dx, dz); if (d < r) { out[0] = p[i] + dx / (d || 1) * r; out[1] = p[i + 2] + dz / (d || 1) * r; return true; } }
+  return false;
+}
 // Called when the phone cannot keep up even at the lowest resolution: drop the grass and the stones.
 export function trim() { slim = true; }
 export function create(THREE, U, scene, LOW) {
@@ -75,11 +84,22 @@ export function create(THREE, U, scene, LOW) {
   const cap = (r, h) => { const g = new THREE.SphereGeometry(r, 8, 3, 0, Math.PI * 2, 0, Math.PI * .5); g.scale(1, h, 1); return g; };
   const tree = kitGeo(THREE, [{g: cyl(.05, .13, 1.0, 5), m: M(.02, .4, 0, 0, 0, -.06), c: [0, 0, 1.2]}, {g: cyl(.03, .05, .5, 5), m: M(.2, .85, .04, 0, 0, -.6), c: [0, 0, 1.2]},
     {g: cap(.62, .42), m: M(.0, .92, 0, .08, 0, .06), c: [1, 0, 1]}, {g: cap(.40, .45), m: M(.42, .98, .06, 0, 0, -.2), c: [1, 0, 1.25]}, {g: cap(.36, .5), m: M(-.16, 1.16, -.1, 0, 0, .1), c: [1, .12, 1.45]}]);
-  fields.push(new Field(THREE, U, scene, tree, {n: LOW ? 20 : 30, cell: 58, range: LOW ? 560 : 840, alt: 2600, seed: 3, sway: '.02', soft: 1, fill(x, z, a, b, s, q) {
+  const treeFill = (x, z, a, b, s, q) => {
     const green = greenery(s, x, z), w = T.vn(x / 700 + 3, z / 700) + T.vn(x / 190, z / 190) * .5;
     if (green < .3 && s.wk < .5 || w < (s.wk > .5 ? .35 : -.18) || s.h > 700 || s.lake > .1) return;
     const c = T.vn(x / 420 + 20, z / 420) + b * .6 - .3 > .22 ? look.tree2 : look.tree, k = .75 + b * .6; q[0] = 9 + b * b * 22; q[1] = c[0] * k; q[2] = c[1] * k; q[3] = c[2] * k; q[4] = -1.5;
-  }}));
+  };
+  const NT = LOW ? 560 : 840; fields.push(new Field(THREE, U, scene, tree, {n: LOW ? 20 : 30, cell: 58, range: NT, alt: 2600, seed: 3, sway: '.02', soft: 1, fill: treeFill}));
+  // The same trees far away, with a dozen triangles each. Same cells and seed, so a tree keeps its place, size and colour.
+  const crown = (r, h) => { const g = new THREE.ConeGeometry(r, h, 5, 1, true); return g; };
+  const far = kitGeo(THREE, [{g: crown(.66, .42), m: M(0, 1.06, 0), c: [1, 0, 1.05]}, {g: crown(.44, .4), m: M(.34, 1.2, .05), c: [1, 0, 1.3]}, {g: new THREE.CylinderGeometry(.05, .1, 1, 3, 1, true), m: M(0, .45, 0), c: [0, 0, 1.2]}]);
+  fields.push(new Field(THREE, U, scene, far, {n: LOW ? 50 : 92, cell: 58, range: LOW ? 1400 : 2640, from: NT, alt: 4200, seed: 3, soft: 1, fill: treeFill}));
+  // Rock towers: landmarks to fly around, solid (see rockHit). Unit height 1, radius .2.
+  const rock = [], RN = 7, RH = [[0, .235], [.12, .20], [.3, .155], [.42, .175], [.62, .13], [.78, .15], [.93, .10], [1, .03]];
+  { const g = new THREE.LatheGeometry(RH.map(([h, r]) => new THREE.Vector2(r, h)), RN), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .8 + .42 * T.hash(Math.round(x * 90) + 31, Math.round(z * 90) + Math.round(y * 50) * 3 + 77); p.setXYZ(i, x * k, y * (y > .98 ? 1 : .97 + .05 * k), z * k); } rock.push({g, c: up, flat: 1}, {g: g.clone(), m: M(.17, -.05, .06, .1, 1.2, -.12, .75, .55, .75), c: [1, 0, .85], flat: 1}, {g: g.clone(), m: M(-.12, -.05, -.14, -.12, 2.6, .1, .7, .36, .7), c: [1, 0, 1.12], flat: 1}); }
+  rocks = new Field(THREE, U, scene, kitGeo(THREE, rock), {n: LOW ? 9 : 14, cell: 520, range: LOW ? 2300 : 3600, alt: 9000, seed: 67, wide: 330, fill(x, z, a, b, s, q) {
+    const w = T.vn(x / 2600 + 5, z / 2600) + b * .55; if (s.h < 12 || s.lake > .2 || w < (s.wk > .4 ? .12 : .42)) return; const c = STONE[s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4]; q[0] = 70 + a * b * 230; q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = -q[0] * .06;
+  }}); fields.push(rocks);
   // Mineral shards: crystals, ice and basalt spikes.
   const shard = (h, r, m) => ({g: new THREE.CylinderGeometry(r * .12, r, h, 5, 1), m, flat: 1});
   const spikes = kitGeo(THREE, [{...shard(1, .16, M(0, .45, 0)), c: [1, .55, 1]}, {...shard(.7, .12, M(.17, .28, .05, .1, 0, -.5)), c: [1, .4, .85]}, {...shard(.55, .11, M(-.15, .2, .08, .3, 0, .55)), c: [1, .4, 1.1]}, {...shard(.45, .1, M(.02, .17, -.17, -.6, 0, .1)), c: [1, .3, .8]}]);
@@ -92,8 +112,14 @@ export function create(THREE, U, scene, LOW) {
     if (a < .35 || s.lake > .3) return; const c = STONE[s.wv > .4 ? 0 : s.wi > .4 ? 1 : s.wc > .4 ? 2 : s.wk > .4 ? 3 : 4]; q[0] = .8 + b * b * b * 9; q[1] = c[0]; q[2] = c[1]; q[3] = c[2]; q[4] = q[0] * .1;
   }}));
   const blade = (r, l) => { const g = new THREE.BufferGeometry(), c = Math.cos(r), s = Math.sin(r); g.setAttribute('position', new THREE.Float32BufferAttribute([-.09 * c, 0, -.09 * s, .09 * c, 0, .09 * s, .3 * s + l, 1, -.3 * c], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); return g; };
-  if (!LOW) fields.push(new Field(THREE, U, scene, kitGeo(THREE, [0, 1.1, 2.1, 3.2, 4.3, 5.3].map((r, i) => ({g: blade(r, .1), m: M(Math.cos(r) * .3, 0, Math.sin(r) * .3, 0, 0, 0, 1, .7 + (i % 3) * .3, 1), c: [1, 0, .8 + (i % 3) * .25]}))), {n: 44, cell: 5.5, range: 118, alt: 110, seed: 41, sway: '.12', soft: 1, fill(x, z, a, b, s, q) {
+  if (!LOW) fields.push(new Field(THREE, U, scene, kitGeo(THREE, [0, 1.1, 2.1, 3.2, 4.3, 5.3].map((r, i) => ({g: blade(r, .1), m: M(Math.cos(r) * .3, 0, Math.sin(r) * .3, 0, 0, 0, 1, .7 + (i % 3) * .3, 1), c: [1, 0, .8 + (i % 3) * .25]}))), {n: 54, cell: 5, range: 132, alt: 130, seed: 41, sway: '.12', soft: 1, fill(x, z, a, b, s, q) {
     const green = greenery(s, x, z); if (green < .3 || s.lake > .1 || T.vn(x / 60, z / 60) < -.35) return; const c = look.pl1, k = .8 + b * .6; q[0] = 1.1 + b * 1.4; q[1] = c[0] * k; q[2] = c[1] * k; q[3] = c[2] * k; q[4] = -.1;
+  }}));
+  // Undergrowth: ferny bushes, some in flower.
+  const leaf = (a, t) => { const g = new THREE.BufferGeometry(), c = Math.cos(a), s = Math.sin(a), p = [[0, 0, 0], [c * .45 - s * .16, .5 + t, s * .45 + c * .16], [c * .45 + s * .16, .5 + t, s * .45 - c * .16], [c, .42 + t, s]].map(v => v); g.setAttribute('position', new THREE.Float32BufferAttribute([...p[0], ...p[1], ...p[2], ...p[1], ...p[3], ...p[2]], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(6).fill([0, 1, 0]).flat(), 3)); return g; };
+  const bush = [0, 1, 2, 3, 4, 5, 6].map(i => ({g: leaf(i * .9, (i % 3) * .16), c: [1, 0, .75 + (i % 3) * .3]})); bush.push({g: new THREE.OctahedronGeometry(.13), m: M(.1, .85, 0), c: [1, .9, 2.4]}, {g: new THREE.OctahedronGeometry(.10), m: M(-.35, .68, .2), c: [1, .9, 2.2]});
+  if (!LOW) fields.push(new Field(THREE, U, scene, kitGeo(THREE, bush), {n: 36, cell: 15, range: 262, alt: 420, seed: 83, sway: '.05', soft: 1, fill(x, z, a, b, s, q) {
+    const green = greenery(s, x, z); if (green < .3 && s.wc < .5 || s.lake > .1 || T.vn(x / 85, z / 85) < -.1) return; const f = T.vn(x / 130 + 9, z / 130) > .22, c = s.wc >= .5 ? BUSH[2] : f ? BUSH[look === LOOK[0] ? 0 : 1] : look.tree, k = f ? .8 : .8 + b; q[0] = 1.3 + b * b * 3; q[1] = c[0] * k; q[2] = c[1] * k; q[3] = c[2] * k; q[4] = -.1;
   }}));
   // Drifting bells high over the ground: slow, translucent, bright at night.
   const parts = [{g: new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI * .55), c: [1, .5, 1]}, {g: new THREE.SphereGeometry(.5, 8, 5), m: M(0, .25, 0), c: [1, 1, 1.4]}];
@@ -113,7 +139,7 @@ void main(){vec3 c=iF.x<.5?uF[0]:iF.x<1.5?uF[1]:uF[2];float R=60.+iF.z*70.,w=11.
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 16; scene.add(mesh); flocks = {mesh, mat, anchor: new Float32Array(FN * 3).fill(1e9), n: FN, k: 0};
 }
 export function update(x, z, agl, t, yaw) {
-  for (const f of fields) if (slim && f.cell < 50) f.mesh.visible = false; else f.update(x, z, agl, f.n > 40 ? 160 : 50);
+  for (const f of fields) if (slim && f.cell < 40) f.mesh.visible = false; else f.update(x, z, agl, f.n > 60 ? 70 : f.n > 34 ? 170 : 50);
   const F = flocks; F.mesh.visible = agl < 2500; if (!F.mesh.visible) return; const u = F.mat.uniforms.uF.value;
   for (let i = 0; i < F.n; i++) {
     const o = i * 3; let dx = F.anchor[o] - x, dz = F.anchor[o + 2] - z;

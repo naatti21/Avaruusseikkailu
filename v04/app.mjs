@@ -8,6 +8,7 @@ import * as K from './sky.mjs';
 import * as L from './life.mjs';
 import * as M from './models.mjs';
 import * as A from './audio.mjs';
+import * as F from './flight.mjs';
 const SKY = K.SKY;
 const THREE = window.THREE;
 const $ = id => document.getElementById(id);
@@ -24,7 +25,7 @@ const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(64, 1, 1, 2.5e6);
 scene.add(cam);
 const SUN = new THREE.Vector3(.55, .30, -.78).normalize();
-const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}, uDay: {value: 1}, uBase: {value: new THREE.Vector4(0, 0, 0, 0)}, uPulse: {value: new THREE.Vector4(0, 0, 0, 0)}, ...T.UNI, ...K.LU};
+const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}, uDay: {value: 1}, uBase: {value: new THREE.Vector4(0, 0, 0, 0)}, uPulse: {value: new THREE.Vector4(0, 0, 0, 0)}, uLand: {value: new THREE.Vector3(0, 0, 0)}, ...T.UNI, ...K.LU};
 
 // ---------- Sky ----------
 const skyMat = new THREE.ShaderMaterial({uniforms: U, depthWrite: false, depthTest: false, side: THREE.BackSide,
@@ -54,15 +55,22 @@ sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
 
 // ---------- Terrain clipmap ----------
 // Low quality uses coarser rings but one more level, so the surface still reaches the horizon from orbit.
-const N = LOW ? 48 : 64, LEVELS = LOW ? 13 : 12, C0 = 4;
-const gridGeo = new THREE.PlaneGeometry(N, N, N, N); gridGeo.rotateX(-Math.PI / 2);
+let N = LOW ? 48 : 88; const LEVELS = LOW ? 13 : 12, C0 = 4, uHalf = {value: N / 2};
+// Two meshes per density: the full grid for the innermost level, and a ring for the others, whose middle is covered by the level inside.
+function gridGeo(n, ring) {
+  const g = new THREE.PlaneGeometry(n, n, n, n); g.rotateX(-Math.PI / 2); if (!ring) return g;
+  const p = g.attributes.position.array, id = g.index.array, keep = [], lim = n / 4 - 2; for (let i = 0; i < id.length; i += 3) { let m = 0; for (let k = 0; k < 3; k++) { const o = id[i + k] * 3; m = Math.max(m, Math.abs(p[o]), Math.abs(p[o + 2])); } if (m > lim) keep.push(id[i], id[i + 1], id[i + 2]); }
+  g.setIndex(keep); return g;
+}
+const GRID = {[N]: [gridGeo(N), gridGeo(N, true)]}; if (!LOW) GRID[64] = [gridGeo(64), gridGeo(64, true)];
+function setGrid(n) { N = n; uHalf.value = n / 2; levels.forEach((L, l) => { L.m.geometry = GRID[n][l ? 1 : 0]; }); }
 const terrVS = `precision highp float;
-uniform float uC;uniform vec2 uSnap;
+uniform float uC,uHalf;uniform vec2 uSnap;
 varying vec3 vP,vN,vUp;varying vec2 vAbs;varying float vH,vSl;varying vec4 vW,vM;
 ` + SKY + `
 void main(){
  vec2 a=uSnap+position.xz*uC;vec2 dc=abs(a-uCam);float cd=max(dc.x,dc.y);
- float k=clamp((cd/(${N / 2}.*uC)-.72)/.2,0.,1.);a-=mod(a,2.*uC)*k;
+ float k=clamp((cd/(uHalf*uC)-.72)/.2,0.,1.);a-=mod(a,2.*uC)*k;
  float h=terrain(a,vW,vM);float e=uC;
  float hx=terrainH(a+vec2(e,0.)),hz=terrainH(a+vec2(0.,e));
  vec3 nf=normalize(vec3(h-hx,e,h-hz));
@@ -108,6 +116,11 @@ void main(){
  vec3 cK=mix(mix(vec3(.36,.10,.045),vec3(.80,.36,.13),bands),mix(vec3(.62,.30,.13),vec3(.84,.55,.30),n*.7+.5),smoothstep(.86,.96,sl));
  vec3 cV=mix(vec3(.028,.024,.026),vec3(.13,.105,.10),smoothstep(.6,.9,sl)*(n*.5+.5));
  vec3 col=cP*wp+cG*wg+cI*wi+cC*wc+cK*wk+cV*wv;
+ // Woods beyond the tree models: dark canopy with light crowns, in the same places as the trees.
+ float gr=wp;float wd=vn(vAbs/700.+vec2(3.,0.))+vn(vAbs/190.)*.5;float wood=smoothstep(-.22,.02,wd)*smoothstep(.3,.5,gr)*smoothstep(740.,640.,vH)*step(6.,vH)*smoothstep(.62,.8,vSl);
+ if(wood>0.){float far=smoothstep(1500.,2700.,L);float px=L*.0016;float c1=vn(vAbs/23.)*smoothstep(34.,9.,px),c2=vn(vAbs/61.)*smoothstep(90.,24.,px);float crown=clamp(.5+c1*.75+c2*.5,0.,1.);
+  vec3 tc=mix(u_tree,u_tree2,smoothstep(.12,.42,vn(vAbs/420.+vec2(20.,0.))));col=mix(col,tc*(.35+1.15*crown),wood*mix(.28,.88,far)*mix(1.,smoothstep(.12,.4,crown),far*.6));}
+ float dn=smoothstep(240.,12.,L);if(dn>0.)col*=1.+dn*(.24*vn(vAbs/2.3)+.20*vn(vAbs/.55));
  float snow=smoothstep(820.,1050.,vH+n*90.)*smoothstep(.6,.8,sl)*(1.-wv);col=mix(col,vec3(.92,.95,.98),snow);
  float land=vM.z;col=mix(col,vec3(.78,.72,.56),smoothstep(14.,4.,vH)*step(0.,vH)*land*(1.-lake));
  vec3 em=vec3(0.);
@@ -139,8 +152,8 @@ const levels = [];
 for (let l = 0; l < LEVELS; l++) {
   const c = C0 * 2 ** l;
   const mat = new THREE.ShaderMaterial({vertexShader: terrVS, fragmentShader: terrFS,
-    uniforms: {...U, uC: {value: c}, uSnap: {value: new THREE.Vector2()}, uHole: {value: new THREE.Vector3()}}});
-  const m = new THREE.Mesh(gridGeo, mat); m.frustumCulled = false; m.renderOrder = l; scene.add(m);
+    uniforms: {...U, uHalf, uC: {value: c}, uSnap: {value: new THREE.Vector2()}, uHole: {value: new THREE.Vector3()}}});
+  const m = new THREE.Mesh(GRID[N][l ? 1 : 0], mat); m.frustumCulled = false; m.renderOrder = l; scene.add(m);
   levels.push({c, m, mat, snapX: 0, snapZ: 0});
 }
 function updateLevels(cx, cz, cy) {
@@ -206,26 +219,51 @@ function glowTex(stops) {
 }
 const glowT = glowTex([[0, 'rgba(255,255,255,1)'], [.25, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']]);
 const smokeT = glowTex([[0, 'rgba(255,255,255,.9)'], [.5, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']]);
-const flameM = new THREE.MeshBasicMaterial({color: 0x8fc8ff, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false});
-const flames = [];
-for (const sx of [1, -1]) {
-  const f = new THREE.Mesh(new THREE.ConeGeometry(.45, 1, 10, 1, true), flameM); f.rotation.x = Math.PI / 2; f.position.set(2.05 * sx, -.02, 5.4); ship.add(f); flames.push(f);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0x9fd0ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); s.scale.set(2.2, 2.2, 1); s.position.set(2.05 * sx, -.02, 5.6); ship.add(s); flames.push(s);
-}
+const engGlow = []; for (const x of [2.35, -2.35, 0]) { const g = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0x9fd0ff, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); g.position.set(x, 0, 6.2); ship.add(g); engGlow.push(g); }
 const plasma = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({color: 0xff7a3a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide}));
 plasma.scale.set(4.5, 3, 9); plasma.position.z = -3; ship.add(plasma);
 
 // Reflections for the ship and buildings: the sky rendered once into an environment map.
-let baseMats;
+let baseMats, envMap;
 {
   const envScene = new THREE.Scene(); const sk = new THREE.Mesh(sky.geometry, skyMat); sk.frustumCulled = false; envScene.add(sk);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(4e6, 4e6), new THREE.MeshBasicMaterial({color: 0x3a4a40})); ground.rotation.x = -Math.PI / 2; ground.position.y = -2000; envScene.add(ground);
   U.uCamY.value = 1500;
   const rt = new THREE.WebGLCubeRenderTarget(64); const cc = new THREE.CubeCamera(1, 3e6, rt); cc.update(renderer, envScene);
   const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromCubemap(rt.texture).texture;
-  baseMats = M.init(THREE, env); pm.dispose();
+  baseMats = M.init(THREE, env); pm.dispose(); envMap = env;
 }
-const shipM = M.ship(); ship.add(shipM);
+const shipM = M.ship(envMap, U); ship.add(shipM); const hullM = shipM.userData.mats[0];
+// Vapour trails from the wingtips: two ribbons through the last positions, rebuilt in place every frame.
+const TN = 40, trails = [0, 1].map(() => {
+  const g = new THREE.BufferGeometry(), idx = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('a', new THREE.BufferAttribute(new Float32Array(TN * 4), 2).setUsage(THREE.DynamicDrawUsage));
+  for (let i = 0; i < TN - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: {uDay: U.uDay}, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute vec2 a;varying vec2 vA;void main(){vA=a;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'precision mediump float;varying vec2 vA;uniform float uDay;void main(){float e=1.-vA.y*vA.y;gl_FragColor=vec4(vec3(mix(.35,1.,uDay)),vA.x*e*e*.55);}'}));
+  m.frustumCulled = false; m.renderOrder = 45; m.visible = false; scene.add(m); return {m, g, P: new Float64Array(TN * 3), A: new Float32Array(TN), live: 0};
+}); let trailT = 0;
+const tipV = new THREE.Vector3();
+function trailStep(dt, on) {
+  trailT += dt; const push = trailT > .045; if (push) trailT = 0;
+  for (let k = 0; k < 2; k++) {
+    const t = trails[k], P = t.P, A = t.A; for (let i = 0; i < TN; i++) A[i] = Math.max(0, A[i] - dt * .62);
+    if (push) { P.copyWithin(3, 0, TN * 3 - 3); A.copyWithin(1, 0, TN - 1); }
+    shipM.userData.tips[k].getWorldPosition(tipV); P[0] = tipV.x + camP.x; P[1] = tipV.y; P[2] = tipV.z + camP.z; A[0] = on;
+    t.live = on > 0 ? 2 : t.live - dt; t.m.visible = t.live > 0; if (!t.m.visible) continue;
+    const V = t.g.attributes.position.array, B2 = t.g.attributes.a.array;
+    for (let i = 0; i < TN; i++) {
+      const o = i * 3, n = Math.min(TN - 1, i + 1) * 3, q = Math.max(0, i - 1) * 3, x = P[o] - camP.x, y = P[o + 1], z = P[o + 2] - camP.z, dx = P[n] - P[q], dy = P[n + 1] - P[q + 1], dz = P[n + 2] - P[q + 2], vy = y - camP.y;
+      let sx = dy * z - dz * vy, sy = dz * x - dx * z, sz = dx * vy - dy * x; const w = (.10 + i * .022) / (Math.hypot(sx, sy, sz) || 1); sx *= w; sy *= w; sz *= w;
+      const v = i * 6, u = i * 4; V[v] = x + sx; V[v + 1] = y + sy; V[v + 2] = z + sz; V[v + 3] = x - sx; V[v + 4] = y - sy; V[v + 5] = z - sz; B2[u] = B2[u + 2] = A[i]; B2[u + 1] = 1; B2[u + 3] = -1;
+    }
+    t.g.attributes.position.needsUpdate = t.g.attributes.a.needsUpdate = true;
+  }
+}
+// Dust thrown up by the landing jets.
+const dust = []; for (let i = 0; i < 18; i++) { const d = new THREE.Sprite(new THREE.SpriteMaterial({map: smokeT, color: 0xc9b795, transparent: true, depthWrite: false, opacity: 0, fog: false})); d.visible = false; d.renderOrder = 30; scene.add(d); dust.push({s: d, x: 0, y: 0, z: 0, a: 0, t: 9}); } let dustT = 0, dustI = 0;
+function dustStep(dt, hover, agl) {
+  dustT -= dt; if (hover > .3 && agl < 60 && dustT < 0) { dustT = .09; const d = dust[dustI = (dustI + 1) % dust.length]; d.x = S.x; d.z = S.z; d.a = Math.random() * 6.28; d.t = 0; d.y = T.ground(S.x, S.z); }
+  for (let i = 0; i < dust.length; i++) { const d = dust[i]; d.s.visible = d.t < 1.7; if (!d.s.visible) continue; d.t += dt; const r = 5 + 34 * (1 - Math.exp(-d.t * 1.7)); d.s.position.set(d.x + Math.cos(d.a) * r - camP.x, d.y + 1.5 + d.t * 3, d.z + Math.sin(d.a) * r - camP.z); const k = 6 + d.t * 13; d.s.scale.set(k, k * .7, 1); d.s.material.opacity = .34 * Math.min(1, d.t * 6) * Math.max(0, 1 - d.t / 1.7) * (.25 + .75 * U.uDay.value); }
+}
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({map: glowT, color: 0x000000, transparent: true, opacity: .5, depthWrite: false, fog: false}));
 shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 20; scene.add(shadow);
 const glare = new THREE.Sprite(new THREE.SpriteMaterial({map: glowT, color: 0xffe2b8, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, opacity: .6}));
@@ -336,8 +374,9 @@ let archInfo = null;
 // ---------- State ----------
 let state = G.initialState();
 try { const raw = localStorage.getItem(G.STORE); if (raw) state = G.restore(raw); } catch {}
-const S = {x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
+const S = {...F.newAxes(), loop: 0, over: false, sink: 0, grab: 0, landT: 0, hover: 0, steer: 0, up: 0, right: 0, x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.pos.yaw, pitch: state.pos.pitch, bank: 0, speed: 0, thr: .35, boost: false,
   landed: false, scan: 0, scanId: null, low: 0, lastAlt: state.pos.y, archSide: 0, auto: null, pad: false, near: null, nearD: 1e9, drill: 0, day: .06, scanCd: 0, shake: 0, heat: 0, t: 0, bump: 0};
+F.orient(S, S.yaw, S.pitch);
 const camP = new THREE.Vector3(S.x, S.y + 6, S.z + 20);
 const camOff = new THREE.Vector3(0, 6, 20);
 // invert = classic flight-stick pitch: pull (drag down) lifts the nose. Teemu's preference, so it is the default.
@@ -398,7 +437,7 @@ $('logb').addEventListener('click', toggleLog); $('logx').addEventListener('clic
 const invLabel = () => { $('inv').textContent = invert ? 'Nokka ylös: veto alas (käänteinen)' : 'Nokka ylös: työntö ylös'; };
 $('inv').addEventListener('click', () => { invert = !invert; invLabel(); try { localStorage.setItem('avaruus-v04-invert', invert ? '1' : '0'); } catch {} });
 invLabel();
-$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); loadPlanet(); goalDirty(); persist(); renderLog(); });
+$('reset').addEventListener('click', () => { if (!confirmReset()) return; state = G.initialState(); Object.assign(S, {x: G.START.x, y: G.START.y, z: G.START.z, yaw: 0, pitch: G.START.pitch, speed: 0, thr: .35, landed: false, auto: null}); F.orient(S, 0, G.START.pitch); loadPlanet(); goalDirty(); persist(); renderLog(); });
 let resetArmed = -1e9;
 function confirmReset() { if (performance.now() - resetArmed < 4000) return true; resetArmed = performance.now(); $('reset').textContent = 'Paina uudelleen: kaikki löydöt nollataan'; setTimeout(() => $('reset').textContent = 'Aloita alusta', 4000); return false; }
 let mapBase = null;
@@ -516,20 +555,26 @@ function scan() {
 }
 $('scan').addEventListener('click', scan);
 
-// Autopilot: brings the ship to the landing plate, facing the base. Touching the stick cancels it.
-function autoland() { const s = S.near; if (!s) return; S.auto = {x: s.x + M.SPOT.plate[0], z: s.z + M.SPOT.plate[1], s, v: S.speed}; S.landed = false; S.boost = false; A.play('servo', .5); }
-function autoStep(dt) {
-  const a = S.auto, dx = a.x - S.x, dz = a.z - S.z, d = Math.hypot(dx, dz), base = B.isBase(B.at(state.eco, a.s.id)), floor = base ? 2.75 : 2.1;
-  const want = Math.min(420, 6 + d * .75); a.v += (want - a.v) * Math.min(1, dt * 2.2); const st = Math.min(d, a.v * dt); if (d > .01) { S.x += dx / d * st; S.z += dz / d * st; }
-  const gH = Math.max(T.ground(S.x, S.z), d > 400 ? T.ground(S.x + dx / d * 260, S.z + dz / d * 260) : 0), y = gH + floor + (d < 3 ? 0 : Math.min(260, 7 + d * .22)), k = d < 3 ? 1.5 : 1.8;
-  const oy = S.y; S.y += (y - S.y) * Math.min(1, dt * k); S.y = Math.max(S.y, T.ground(S.x, S.z) + floor); S.speed = Math.hypot(st, S.y - oy) / Math.max(dt, 1e-4);
-  const ty = d > 90 ? Math.atan2(-dx, -dz) : 0; let e = (ty - S.yaw) % (Math.PI * 2); if (e > Math.PI) e -= Math.PI * 2; if (e < -Math.PI) e += Math.PI * 2;
-  S.yaw += Math.max(-1.6 * dt, Math.min(1.6 * dt, e * dt * 2.5)); S.bank += (Math.max(-.6, Math.min(.6, e)) * .6 - S.bank) * Math.min(1, dt * 3); S.pitch += ((d < 200 ? .05 : -.06) - S.pitch) * Math.min(1, dt * 2);
-  S.heat = 0;
-  if (d < 3 && Math.abs(e) < .06 && S.y - gH < floor + .12) { S.auto = null; S.pad = base; touchdown(); }
+// Autopilot: brings the ship to the landing plate of a site, or to a level spot ahead. A thumb resting on the
+// stick does not cancel it; pushing the stick all the way for a moment does.
+const groundR = (x, z) => T.ground(x, z) + L.rockTop(x, z);
+function autoTo(x, z, floor, yaw, pad) { S.auto = {x, z, floor, yaw, pad, vx: S.f[0] * S.speed, vy: S.f[1] * S.speed, vz: S.f[2] * S.speed}; S.landed = false; S.boost = false; S.grab = 0; S.loop = 0; A.play('servo', .5); }
+function autoland() { const s = S.near; if (!s) return; const base = B.isBase(B.at(state.eco, s.id)); autoTo(s.x + M.SPOT.plate[0], s.z + M.SPOT.plate[1], base ? 2.75 : 2.1, 0, base); }
+// Level, dry, lava-free ground nearest to where the ship is heading.
+function landHere() {
+  const d0 = Math.min(1100, 90 + S.speed * 2.1), x0 = S.x - Math.sin(S.yaw) * d0, z0 = S.z - Math.cos(S.yaw) * d0; let best = null, bs = 1e9;
+  for (let i = 0; i < 90; i++) { const a = i * 2.4, r = Math.sqrt(i) * 95, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r, q = T.sample(x, z, SMP), h = q.h; if (h < 4 || q.lava > .02 || L.rockTop(x, z) > 0) continue; let hit = false; for (const c of colliders) if (Math.hypot(c.x - x, c.z - z) < (c.r || 0) + (c.R || 0) + 22) { hit = true; break; } if (hit) continue;
+    const sl = Math.max(Math.abs(T.height(x + 9, z) - h), Math.abs(T.height(x - 9, z) - h), Math.abs(T.height(x, z + 9) - h), Math.abs(T.height(x, z - 9) - h)), sc = Math.max(0, sl - .7) * 260 + r; if (sl < 3.2 && sc < bs) { bs = sc; best = [x, z]; } }
+  if (!best) { note('Ei laskeutumispaikkaa lähellä. Etsi tasaisempaa maata.', 3); return; }
+  autoTo(best[0], best[1], 2.1, null, false);
 }
-function touchdown() { S.landed = true; S.thr = 0; S.speed = 0; S.landYaw = S.yaw; A.play('thud', .8); A.play('servo', .4, .8, .25); S.shake = .35; $('warn').hidden = true; earn('land'); persist(); if (S.near && S.nearD < 260 && !B.isBase(B.at(state.eco, S.near.id))) note('Käsin louhinta käynnissä. Rakenna kaivos, niin työ jatkuu ilman sinua.', 4); }
-function takeoff() { if (!S.landed) return; S.landed = false; S.pad = false; S.pitch = .3; S.thr = .45; S.y += 4; A.play('servo', .4, 1.15); }
+function autoStep(dt) {
+  const a = S.auto, y0 = S.yaw, done = F.landStep(S, a, groundR, dt), w = (S.yaw - y0) / Math.max(dt, 1e-4);
+  S.bank += (Math.max(-.7, Math.min(.7, w * .6)) - S.bank) * Math.min(1, dt * 3); S.heat = 0; S.hover = Math.hypot(a.x - S.x, a.z - S.z) < 420 ? 1 : 0;
+  if (done) { S.auto = null; S.pad = a.pad; touchdown(); }
+}
+function touchdown() { S.landed = true; S.landT = 0; S.sink = 0; S.hover = 0; S.thr = 0; S.speed = 0; A.play('thud', .8); A.play('servo', .4, .8, .25); S.shake = .35; $('warn').hidden = true; earn('land'); persist(); if (S.near && S.nearD < 260 && !B.isBase(B.at(state.eco, S.near.id))) note('Käsin louhinta käynnissä. Rakenna kaivos, niin työ jatkuu ilman sinua.', 4); }
+function takeoff() { if (!S.landed) return; S.landed = false; S.pad = false; F.orient(S, S.yaw, .3); S.thr = Math.max(.45, S.thr); S.y += 4; S.hover = 1; A.play('ignite', .5, 1.15); A.play('servo', .4, 1.15); }
 
 // Falling meteors: a short-lived bonus somewhere near.
 let meteor = null, meteorT = 70; let meteorM = null;
@@ -584,14 +629,15 @@ function actionsHud() {
   for (const k of B.KINDS) txt(chips[k], cap0(state.eco.stock[k]));
   txt($('goal'), GOAL.obj ? GOAL.obj.text : '');
   let a = '', b = ''; const n = S.near;
-  if (S.auto) a = 'stop'; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land';
-  const la = a === 'land' ? n.landLabel : a;
+  if (S.auto) a = 'stop'; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land'; else if (INFO.agl < 1000 && S.speed < 500) a = 'here';
+  const la = a === 'land' ? n.landLabel : a === 'here' ? 'Laskeudu tähän' : a;
   if (la !== act1) { act1 = la; const e = $('act'); e.hidden = !a; e.dataset.a = a; e.textContent = a === 'stop' ? 'Keskeytä lasku' : a === 'build' ? 'Rakenna' : la; e.classList.toggle('main', a === 'build' || a === 'land'); }
   if (b !== act2) { act2 = b; $('act2').hidden = !b; }
   txt($('scan'), S.scanCd > 0 ? String(Math.ceil(S.scanCd)) : 'SKANNAA'); $('scan').classList.toggle('cd', S.scanCd > 0);
 }
-$('act').addEventListener('click', e => { const a = e.currentTarget.dataset.a; if (a === 'land') autoland(); else if (a === 'stop') S.auto = null; else if (a === 'build') openBase(); });
+$('act').addEventListener('click', e => { const a = e.currentTarget.dataset.a; if (a === 'land') autoland(); else if (a === 'here') landHere(); else if (a === 'stop') dropAuto(); else if (a === 'build') openBase(); });
 $('act2').addEventListener('click', takeoff);
+function dropAuto() { if (!S.auto) return; S.auto = null; S.thr = Math.max(.3, S.thr); S.speed = Math.max(60, S.speed); }
 
 // Building panel
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -624,16 +670,17 @@ function doBuild(s, m) {
 }
 function travel(i) {
   if (!B.reachable(state.eco, i) || i === state.planet) return; $('log').hidden = true; $('jumpT').textContent = T.PLANETS[i].name; $('jump').hidden = false; A.play('scan', 1, .6); A.play('find', .7, .8, .3);
-  setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, auto: null}); camOff.set(0, 6, 24); loadPlanet(); persist(); goalDirty(); setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
+  setTimeout(() => { state = {...state, planet: i, target: null, site: null}; Object.assign(S, {x: G.START.x, y: 60000, z: G.START.z, yaw: 0, pitch: -.45, bank: 0, speed: 2500, thr: .5, landed: false, auto: null}); F.orient(S, 0, -.45); camOff.set(0, 6, 24); loadPlanet(); persist(); goalDirty(); setTimeout(() => { $('jump').hidden = true; note('Saavuit: ' + T.PLANETS[i].name + '. Laskeudu ja skannaa.', 5); }, 900); }, 900);
 }
 function catchUp() { const e = state.eco, before = B.KINDS.map(k => e.stock[k]), sec = B.offline(e, Date.now(), linked); e.at = Date.now(); if (panelOpen()) renderBase(); if (sec < 60) return; const got = B.KINDS.map((k, i) => [k, Math.floor(e.stock[k] - before[i])]).filter(g => g[1] > 0); if (got.length) note('Poissa ollessasi lennokit toivat: ' + got.map(([k, n]) => B.KIND[k].name.toLowerCase() + ' ' + n).join(', ') + '.', 7); }
 
 // ---------- Flight ----------
 // Scratch objects reused every frame (no allocations in the game loop).
 const INFO = {agl: 0, inside: null};
-const CUR = [0, 0, 0, 0, 0, 0], SMP = {}, AX = {sx: 0, sy: 0, boost: false};
+const HIT = [0, 0], CUR = [0, 0, 0, 0, 0, 0], SMP = {}, AX = {sx: 0, sy: 0, boost: false};
 const fwd = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 function collide() {
+  const k = L.rockHit(S.x, S.y, S.z, HIT); if (k) { S.x = HIT[0]; S.z = HIT[1]; bump(); }
   for (const c of colliders) {
     if (c.k === 'cyl') {
       const dx = S.x - c.x, dz = S.z - c.z, d = Math.hypot(dx, dz);
@@ -652,36 +699,37 @@ function fly(dt) {
   const {sx, sy, boost} = keyAxes(dt);
   const gH = T.ground(S.x, S.z); let agl = S.y - gH;
   const eng = B.upVal(state.eco, 'engine');
-  if (S.auto && Math.hypot(sx, sy) > .5) S.auto = null;
+  const up = invert ? sy : -sy, push = Math.hypot(sx, sy); S.up = up; S.right = sx; S.steer = push; S.hover = Math.max(0, S.hover - dt * 1.5);
+  if (S.auto) { S.grab = push > .8 ? S.grab + dt : 0; if (S.grab > .4) dropAuto(); }
   if (S.auto) { autoStep(dt); agl = S.y - T.ground(S.x, S.z); }
   else if (S.landed) {
-    S.speed = 0; S.heat = 0; S.y += (gH + (S.pad ? 2.75 : 2.1) - S.y) * Math.min(1, dt * 3); S.pitch *= .9; S.bank *= .9;
-    S.yaw -= sx * .6 * dt;
-    if (S.thr > .05 || sy < -.5 && !invert || sy > .5 && invert) takeoff();
+    S.speed = 0; S.heat = 0; S.y += (gH + (S.pad ? 2.75 : 2.1) - S.y) * Math.min(1, dt * 3); S.bank *= .9; F.orient(S, S.yaw - sx * .6 * dt, S.pitch * .9);
+    // A thumb still on the controls at touchdown must not send the ship straight up again.
+    if (up < .3 && S.thr < .05) S.landT += dt; if (S.landT > .5 && (S.thr > .12 || up > .6)) takeoff(); else if (S.landT <= .5) S.thr = 0;
   } else {
     const vmax = G.maxSpeed(Math.max(S.y, 0), boost, eng), target = S.thr * vmax;
     if (S.speed < target) S.speed = Math.min(target, S.speed + (60 + vmax * .45) * dt);
     else S.speed = Math.max(target, S.speed - (S.speed > vmax ? Math.max(90, S.speed * .05) : Math.max(220, S.speed * .3)) * dt);
     S.heat += (G.heating(S.y, S.speed, S.pitch, boost, eng) - S.heat) * Math.min(1, dt * 3);
-    const auth = S.y > 30000 ? .75 : 1;
-    const py = invert ? -sy : sy;
-    S.yaw -= sx * 1.15 * auth * dt * (1 - .3 * Math.abs(S.pitch));
-    S.pitch = Math.max(-1.45, Math.min(1.45, S.pitch - py * 1.1 * auth * dt));
+    const idle = S.thr === 0 && !boost && agl < 3000; if (!idle) S.sink = 0;
+    if (idle && push < .1) F.face(S, S.yaw, .03, 1.3, dt); else F.steer(S, sx, up, dt, S.y > 30000 ? .75 : 1);
+    if (F.loopStep(S, up, dt)) earn('loop');
     S.bank += (-sx * .75 - S.bank) * Math.min(1, dt * 4);
-    // Terrain-ahead assist: nudge the nose up rather than letting a phone player crash.
+    // Terrain-ahead assist: lift the nose towards the sky rather than letting a phone player crash.
     const look = Math.min(S.speed * 1.4, 2500) + 30;
-    fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
-    const gA = T.ground(S.x + fwd.x * look, S.z + fwd.z * look), clear = S.y + fwd.y * look - gA;
-    const danger = agl < 1500 && S.speed > 40 && (clear < 25 || (agl < 40 && fwd.y < -.15));
-    if (danger) S.pitch = Math.min(1.2, S.pitch + 1.1 * dt);
+    const gA = T.ground(S.x + S.f[0] * look, S.z + S.f[2] * look), clear = S.y + S.f[1] * look - gA;
+    const danger = !idle && agl < 1500 && S.speed > 40 && (clear < 25 || (agl < 40 && S.f[1] < -.15));
+    if (danger && S.f[1] < .93) { F.turn(S, 0, (S.u[1] >= 0 || up > .3 ? 1.35 : -1.35) * dt); F.axes(S); }
     $('warn').hidden = !danger;
-    S.x += fwd.x * S.speed * dt; S.y += fwd.y * S.speed * dt; S.z += fwd.z * S.speed * dt;
-    if (S.y > 150000) { S.y = 150000; S.pitch = Math.min(S.pitch, 0); }
-    if (Math.hypot(S.x, S.z) > G.WORLD) { [S.x, S.z] = G.inWorld(S.x, S.z); S.yaw = Math.atan2(S.x, S.z); note('Retkialueen reuna. Käännytään takaisin mantereelle.', 3); }
+    S.x += S.f[0] * S.speed * dt; S.y += S.f[1] * S.speed * dt; S.z += S.f[2] * S.speed * dt;
+    if (S.y > 150000) { S.y = 150000; if (S.pitch > 0) F.orient(S, S.yaw, 0); }
+    if (S.x * S.x + S.z * S.z > G.WORLD * G.WORLD) { const k = G.WORLD / Math.hypot(S.x, S.z); S.x *= k; S.z *= k; F.orient(S, Math.atan2(S.x, S.z), Math.max(-1, Math.min(1, S.pitch))); note('Retkialueen reuna. Käännytään takaisin mantereelle.', 3); }
+    // Throttle closed: the lift jets take over and set the ship down where it is.
+    let down = false; if (idle && S.speed < 160) { S.hover = 1; down = F.sinkStep(S, 2.1, T.ground, dt); }
     const g2 = T.ground(S.x, S.z);
-    if (S.y < g2 + 3) { S.y = g2 + 3; if (S.speed > 90) { S.pitch = Math.max(S.pitch, .2); bump(); } }
+    if (S.y < g2 + (idle ? 2.1 : 3)) { S.y = g2 + (idle ? 2.1 : 3); if (S.speed > 90) { F.orient(S, S.yaw, Math.max(S.pitch, .2)); bump(); } }
     agl = S.y - g2;
-    if (S.thr === 0 && agl < 40 && S.speed < 70) { S.pad = false; touchdown(); }
+    if (down) { S.pad = false; touchdown(); }
     collide();
   }
   S.bump = Math.max(0, S.bump - dt);
@@ -715,11 +763,14 @@ function fly(dt) {
 
 // ---------- Camera and HUD ----------
 const proj = new THREE.Vector3();
+const camUp = new THREE.Vector3(0, 1, 0), UPW = new THREE.Vector3(0, 1, 0);
 function updateCamera(dt) {
-  fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
+  fwd.set(S.f[0], S.f[1], S.f[2]);
   const land = S.landed || S.auto && Math.hypot(S.auto.x - S.x, S.auto.z - S.z) < 160, dist = land ? 46 : 33 + Math.min(S.speed, 3000) * .005;
   // Lag only the offset from the ship, so the camera keeps up at orbital speeds.
-  v3.copy(fwd).multiplyScalar(-dist); v3.y += land ? 15 : 8.5;
+  // It rides on the ship's own roof side, so a loop is seen from behind all the way round.
+  camUp.lerp(land ? UPW : v4.set(S.u[0], S.u[1], S.u[2]), 1 - Math.exp(-dt * (land ? 2 : 6))); if (camUp.lengthSq() < .05) camUp.set(S.r[0], S.r[1], S.r[2]); cam.up.copy(camUp).normalize();
+  v3.copy(fwd).multiplyScalar(-dist).addScaledVector(cam.up, land ? 15 : 8.5);
   camOff.lerp(v3, 1 - Math.exp(-dt * (land ? 1.6 : 7))); camP.set(S.x, S.y, S.z).add(camOff);
   const gc = T.ground(camP.x, camP.z); if (camP.y < gc + 2) camP.y = gc + 2;
   cam.position.set(0, camP.y, 0);
@@ -727,11 +778,11 @@ function updateCamera(dt) {
   cam.lookAt(v4);
   if (S.shake > 0) { cam.rotation.z += (Math.random() - .5) * S.shake * .03; cam.rotation.x += (Math.random() - .5) * S.shake * .02; S.shake = Math.max(0, S.shake - dt * 1.5); }
   if (S.heat > .05) { cam.rotation.z += (Math.random() - .5) * S.heat * .012; }
-  const fov = 62 + Math.min(14, S.speed / 120) + (S.boost ? 4 : 0);
+  const fov = 62 + Math.min(14, S.speed / 120) + (AX.boost ? 6 : 0);
   if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
   // Ship in render space
   ship.position.set(S.x - camP.x, S.y, S.z - camP.z);
-  ship.rotation.set(0, 0, 0); ship.rotateY(S.yaw); ship.rotateX(S.pitch); ship.rotateZ(S.bank);
+  ship.quaternion.set(S.q[0], S.q[1], S.q[2], S.q[3]); ship.rotateZ(S.bank);
   const sg = T.ground(S.x, S.z), sa = S.y - sg;
   shadow.visible = sa < 80; if (shadow.visible) { shadow.position.set(S.x - camP.x, sg + .4, S.z - camP.z); const k = 14 + sa * .3; shadow.scale.set(k, k * 1.2, 1); shadow.rotation.z = S.yaw; shadow.material.opacity = .55 * (1 - sa / 80); }
   glare.position.copy(cam.position).addScaledVector(SUN, 60000); glare.material.opacity = Math.min(1, Math.max(0, SUN.y * 8 + .6)) * (.25 + .45 * Math.exp(-Math.max(camP.y, 0) / 20000));
@@ -774,7 +825,8 @@ let ftSum = 0, ftN = 0, qT = 0;
 function adapt(dt) {
   ftSum += dt; ftN++; qT += dt; if (qT < 2) return;
   const avg = ftSum / ftN; ftSum = ftN = qT = 0;
-  if (avg > 1 / 40 && pr > .6) { pr = Math.max(.6, pr - .15); renderer.setPixelRatio(pr); resize(); }
+  if (avg > 1 / 52 && N === 88 && pr < 1.2) setGrid(64);          // first the finer ground mesh goes, then resolution
+  else if (avg > 1 / 40 && pr > .6) { pr = Math.max(.6, pr - .15); renderer.setPixelRatio(pr); resize(); }
   else if (avg > 1 / 40) { L.trim(); if (clouds[1]) clouds[1].visible = false; }
   else if (avg < 1 / 57 && pr < MAX_PR) { pr = Math.min(MAX_PR, pr + .1); renderer.setPixelRatio(pr); resize(); }
   if (SHOW_FPS) { $('fps').hidden = false; $('fps').textContent = Math.round(1 / avg) + ' FPS · ' + pr.toFixed(2) + 'x'; }
@@ -803,6 +855,7 @@ function sunStep(dt) {
   sunL.position.copy(SUN).multiplyScalar(100); sunL.intensity = 1.5 * Math.min(1, Math.max(0, (SUN.y + .05) / .15)); sunL.color.setRGB(1, .55 + .4 * dusk, .28 + .55 * dusk);
   hemi.intensity = .24 + .55 * day; moon.intensity = .75 * (1 - day); baseMats.solid.envMapIntensity = .16 + .8 * day;
 }
+const SND = {thr: 0, boost: false, speed: 0, air: 0, agl: 0, heat: 0, landed: false, drill: 0, hover: 0, steer: 0};
 function step(dt) {
   sunStep(mode === 'fly' ? dt : 0);
   updateCamera(dt);
@@ -812,9 +865,13 @@ function step(dt) {
   placeProps();
   L.update(camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), S.t, S.yaw);
   for (const f of anim) f(S.t);
-  const thrV = S.landed ? 0 : Math.max(.15, S.thr) * (S.boost ? 1.6 : 1);
-  for (let i = 0; i < flames.length; i++) { const f = flames[i]; if (i % 2 === 0) { f.scale.set(1, 1.5 + thrV * 5 + Math.random() * .4, 1); f.position.z = 4.5 + (1.5 + thrV * 5) / 2; } else f.material.opacity = S.landed ? 0 : .35 + thrV * .4; f.visible = !S.landed; }
-  shipM.userData.gear.visible = S.landed || !!S.auto && Math.hypot(S.auto.x - S.x, S.auto.z - S.z) < 500;
+  const boosting = AX.boost && !S.landed && !S.auto, cruise = S.auto ? .5 : S.thr, thrV = mode === 'intro' ? .5 : S.landed ? 0 : Math.max(.12, cruise), air = Math.exp(-Math.max(S.y, 0) / 9000);
+  shipM.userData.step(dt, thrV, boosting ? 1 : 0, S.right, S.up, Math.min(1, Math.max(0, (S.speed - 240) / 500)), S.hover, S.landed || S.hover > 0);
+  for (let i = 0; i < 3; i++) { const g = engGlow[i], k = (i === 2 ? 1.5 : 1) * (1.2 + thrV * 2.6 + (boosting ? 1.4 : 0)) * (.94 + Math.random() * .12); g.scale.set(k, k, 1); g.material.opacity = S.landed ? 0 : .22 + thrV * .35 + (boosting ? .08 : 0); g.material.color.setRGB(.62 + (boosting ? .38 : 0), .82, boosting ? .6 : 1); }
+  hullM.envMapIntensity = .3 + .9 * U.uDay.value;
+  ship.updateMatrixWorld(true); trailStep(dt, S.landed || S.auto || air < .25 || S.speed < 140 ? 0 : Math.min(1, Math.max(S.steer > .35 ? (S.steer - .35) * 1.6 : 0, S.speed > 345 && S.y < 5000 ? .35 : 0)));
+  dustStep(dt, S.hover, S.y - T.ground(S.x, S.z));
+  if (S.auto) U.uLand.value.set(S.auto.x, S.auto.z, 30); else if (S.landed || S.hover > 0) U.uLand.value.set(S.x, S.z, 30); else U.uLand.value.z = 0;
   plasma.material.opacity = S.heat * .55 * (.8 + Math.random() * .2);
   $('heat').style.opacity = (S.heat * .9).toFixed(2);
   const dens = Math.exp(-Math.max(camP.y, 0) / 6000);
@@ -823,7 +880,7 @@ function step(dt) {
   // Inside a cloud: white-out overlay
   const inCloud = Math.abs(camP.y - T.CLOUD - 190) < 260 ? T.cloud(camP.x, camP.z, S.t) * (1 - Math.abs(camP.y - T.CLOUD - 190) / 260) : 0;
   $('fog').style.opacity = Math.min(.92, inCloud * 1.3).toFixed(2);
-  A.step(dt, S.auto ? .45 : S.thr, S.boost || input.keys.has('Space'), S.speed, dens, info.agl, S.heat, S.landed, S.drill);
+  SND.thr = cruise; SND.boost = boosting; SND.speed = S.speed; SND.air = dens; SND.agl = info.agl; SND.heat = S.heat; SND.landed = S.landed; SND.drill = S.drill; SND.hover = S.hover; SND.steer = S.steer; A.step(dt, SND);
 }
 
 // ---------- Start ----------
@@ -839,5 +896,5 @@ $('go').addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); else if (!document.hidden && mode === 'fly') catchUp(); A.suspend(document.hidden); });
 window.__v04 = {S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, step, fly, hud, fps: 0, get pr() { return pr; },
-  start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, yaw, pitch}); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
+  start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z}); F.orient(S, yaw, pitch); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
 requestAnimationFrame(frame);

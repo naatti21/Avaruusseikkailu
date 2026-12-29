@@ -27,25 +27,89 @@ function loft(rings) {
 const oval = (z, w, t, b, y = 0, e = 2.4, n = 22) => Array.from({length: n}, (_, i) => { const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), q = v => Math.sign(v) * Math.pow(Math.abs(v), 2 / e); return [q(c) * w, y + q(s) * (s > 0 ? t : b), z]; });
 const foil = (x, y, z0, z1, th) => [[0, 0], [.12, .75], [.35, 1], [.7, .6], [1, .08], [1, -.05], [.7, -.35], [.35, -.5], [.12, -.4]].map(([u, v]) => [x, y + v * th, z0 + (z1 - z0) * u]);
 
-export function ship() {
-  const k = new Kit(), sx = [1, -1];
-  k.add(loft([oval(-9.2, .04, .03, .03, -.25), oval(-8.4, .28, .16, .16, -.22), oval(-6.8, .62, .42, .32, -.14), oval(-4.6, .98, .78, .5, -.04), oval(-2, 1.34, .98, .62, 0, 2.8), oval(1, 1.62, .92, .66, 0, 3.2), oval(3.6, 1.5, .72, .6, .02, 3.4), oval(4.7, 1.15, .5, .45, .04, 3.4), oval(4.8, .1, .1, .1, .04)]), C.white);
-  k.add(loft([oval(-5.7, .05, .05, .3, .5), oval(-5.0, .42, .34, .3, .52), oval(-3.8, .60, .62, .3, .55), oval(-2.5, .55, .58, .3, .62), oval(-1.0, .2, .36, .3, .66), oval(-.7, .03, .2, .2, .7)]), C.glass);
-  k.add(loft([oval(-1.0, .24, .42, .2, .66), oval(1, .26, .52, .2, .66), oval(3.6, .16, .4, .2, .5), oval(4.4, .04, .1, .1, .5)]), C.orange);
+// Ship material: panel seams, uneven plates and soot are computed from the position, so no texture is loaded.
+function hullMat(env, o) {
+  const m = new THREE.MeshStandardMaterial({vertexColors: true, metalness: .42, roughness: .36, envMap: env, side: THREE.DoubleSide, ...o});
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vO;float ph(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5);}`).replace('#include <color_fragment>', `#include <color_fragment>
+ {vec3 g=vO*vec3(1.15,.0,.62)+vec3(.5,0.,.13);float row=floor(g.z);g.x+=ph(vec3(row,3.,1.))*.7;vec3 c=floor(g);vec2 e=abs(fract(g.xz)-.5);float aw=max((fwidth(g.x)+fwidth(g.z))*.45,.008);
+ float seam=smoothstep(.5-.022-aw,.5-.006,max(e.x,e.y))*smoothstep(.3,.05,aw);float tone=ph(c);diffuseColor.rgb*=.86+.26*tone;diffuseColor.rgb*=1.-.62*seam;
+ float soot=smoothstep(1.5,6.2,vO.z)*(.5+.5*ph(floor(vO*vec3(7.,1.,1.4))));diffuseColor.rgb*=1.-.42*soot;}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(ph(floor(vec3(vO.x*1.15,3.,vO.z*.62)))-.5)*.22,.12,1.);');
+  };
+  m.extensions = {derivatives: true}; return m;
+}
+// Exhaust: length and colour follow the thrust, with standing shock diamonds. Geometry runs along +z from the nozzle.
+export function flame(U, r) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, 16, 14, true); g.rotateX(Math.PI / 2); g.translate(0, 0, .5);
+  const m = new THREE.ShaderMaterial({uniforms: {uTime: U.uTime, uT: {value: 0}, uB: {value: 0}, uR: {value: r}}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `uniform float uT,uB,uR,uTime;varying float vZ;varying vec3 vN,vV;void main(){vZ=position.z;float fl=.93+.07*sin(uTime*61.+uR*40.)*sin(uTime*37.);float L=(1.2+uT*6.5+uB*9.)*fl*(uR/.5);
+ float w=uR*(1.-.75*pow(vZ,1.3))*(.92+.13*sin(vZ*(20.+uB*8.)-uTime*3.)*(1.-vZ));vec3 p=vec3(position.xy*w,position.z*L);vN=normalize(normalMatrix*vec3(position.xy,.12));vec4 q=modelViewMatrix*vec4(p,1.);vV=normalize(-q.xyz);gl_Position=projectionMatrix*q;}`,
+    fragmentShader: `precision highp float;uniform float uT,uB,uTime;varying float vZ;varying vec3 vN,vV;void main(){float core=pow(abs(dot(normalize(vN),vV)),1.6);float d=pow(.5+.5*cos(vZ*(26.+uB*8.)-1.),5.)*(1.-vZ);float a=(1.-vZ)*(1.-vZ)*(.25+core);
+ vec3 c=mix(vec3(.25,.55,1.),mix(vec3(.55,.8,1.),vec3(1.,.62,.25),uB*.8+vZ*.35*uT),core);c+=vec3(1.,.95,.85)*pow(1.-vZ,7.)*core*1.4;c+=mix(vec3(.6,.85,1.),vec3(1.,.8,.5),uB)*d*core*1.5;gl_FragColor=vec4(c*a*(.32+uT*.75+uB*.15),1.);}`});
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 40; return o;
+}
+export function ship(env, U) {
+  const solid = hullMat(env), root = new THREE.Group(), kit = () => new Kit(), done = k => { const g = k.done(); g.children.forEach(c => { if (c.material === mats.solid) c.material = solid; }); return g; };
+  const W = hex(0xc9d2d8), G = hex(0x59666f), D = hex(0x262d34), B = hex(0x14181d), O = hex(0xff6a12), T2 = hex(0x0f5e74), k = kit(), sx = [1, -1];
+  // Fuselage: needle nose, shoulders over the intakes, broad engine deck.
+  k.add(loft([oval(-10.6, .03, .03, .03, -.32), oval(-9.6, .24, .15, .16, -.29), oval(-7.8, .56, .38, .32, -.2), oval(-5.6, .92, .72, .5, -.08, 2.4), oval(-3.4, 1.2, .95, .62, 0, 2.6), oval(-1.2, 1.5, .92, .7, 0, 3), oval(1.4, 1.85, .84, .72, 0, 3.6), oval(3.6, 1.95, .74, .68, 0, 4), oval(5.0, 1.7, .6, .55, 0, 4), oval(5.1, .4, .3, .3, 0, 4)]), W);
+  k.add(loft([oval(-10.62, .032, .032, .032, -.32), oval(-9.6, .25, .16, .17, -.29), oval(-8.5, .455, .285, .265, -.243)]), O);
+  k.add(loft([oval(-6.9, .05, .05, .3, .32), oval(-6.1, .40, .38, .3, .42), oval(-4.8, .60, .66, .3, .5), oval(-3.4, .55, .62, .3, .6), oval(-1.8, .24, .4, .3, .66), oval(-1.4, .03, .2, .2, .7)]), hex(0x0d2a38));
+  for (const z of [-5.6, -4.4, -3.2]) k.add(new THREE.TorusGeometry(.60, .035, 5, 16, Math.PI), D, 0, .52, z, 0, 0, 0, 1, 1.05, 1);
+  // Spine with vents, and radiator slats that glow with power (glow colour is animated by the material).
+  k.add(loft([oval(-1.8, .1, .3, .2, .62), oval(-.4, .34, .52, .2, .66), oval(2.4, .32, .5, .2, .6), oval(4.6, .16, .3, .2, .5)]), T2);
+  for (let i = 0; i < 5; i++) for (const s of sx) k.box(.62, .05, .16, B, .92 * s, .845 - i * .02, .9 + i * .52, 0, 0, -.05 * s);
+  k.box(.12, .5, .12, D, 0, 1.3, .2).box(.5, .06, .12, D, 0, 1.5, .2);
   for (const s of sx) {
-    k.add(loft([foil(1.1 * s, 0, -3.6, 3.9, .34), foil(2.6 * s, -.02, -1.0, 4.0, .22), foil(5.2 * s, -.18, 2.2, 4.5, .10), foil(6.0 * s, -.2, 3.3, 4.7, .05)]), C.white);
-    k.add(loft([foil(5.2 * s, -.165, 2.3, 4.55, .13), foil(6.05 * s, -.19, 3.3, 4.75, .07)]), C.orange);
-    k.add(loft([foil(0, 0, 0, 2.6, .10), foil(0, 0, 1.4, 2.8, .06)].map((r, i) => r.map(([, y, z]) => [y + (i ? .55 : 0), i ? 2.0 : 0, z]))), C.grey, 2.05 * s, .35, 2.2, 0, 0, 0, s, 1, 1);
-    k.add(loft([oval(-1.6, .42, .4, .4, 0, 3), oval(-.6, .58, .52, .5, 0, 3), oval(2, .64, .58, .55, 0, 2.6), oval(3.8, .58, .54, .54, 0, 2), oval(4.6, .46, .46, .46, 0, 2)]), C.grey, 2.05 * s, -.02, .4);
-    k.add(loft([oval(-1.62, .34, .31, .31, 0, 3), oval(-1.0, .1, .1, .1, 0, 3)]), C.black, 2.05 * s, -.02, .4);
-    k.add(new THREE.CylinderGeometry(.50, .60, .7, 18, 1, true), C.dark, 2.05 * s, -.02, 5.1, Math.PI / 2, 0, 0);
-    k.box(.05, .03, 2.6, C.dark, 1.0 * s, .80, 1.2, 0, .04 * s, .22 * s); k.box(1.6, .03, .05, C.dark, 3.0 * s, .14, 2.3, 0, -.55 * s, -.07 * s);
-    k.lit(new THREE.SphereGeometry(.09, 6, 5), s > 0 ? [.3, 1, .5] : [1, .2, .15], 6.05 * s, -.18, 4.2);
+    // Intake boxes and engine pods.
+    k.add(loft([oval(-3.0, .46, .5, .46, 0, 5), oval(-1.6, .6, .6, .54, 0, 5), oval(1.6, .72, .68, .62, 0, 3.6), oval(4.2, .7, .66, .64, 0, 2.4), oval(5.3, .56, .56, .56, 0, 2)]), G, 2.35 * s, -.06, .2);
+    k.add(loft([oval(-3.03, .38, .42, .38, 0, 5), oval(-2.2, .1, .1, .1, 0, 5)]), B, 2.35 * s, -.06, .2); k.box(.9, .06, 1.1, O, 2.35 * s, .5, -2.1, .06, 0, 0);
+    for (let i = 0; i < 3; i++) k.add(new THREE.TorusGeometry(.72 - i * .02, .05, 6, 20), D, 2.35 * s, -.06, 2.2 + i * .9);
+    // Fixed inner wing with a leading-edge root.
+    k.add(loft([foil(.9 * s, .02, -4.4, 4.0, .30), foil(1.9 * s, .02, -2.6, 4.2, .30), foil(3.5 * s, -.02, .1, 4.3, .22)]), W);
+    k.add(loft([foil(1.9 * s, .035, -2.62, -1.7, .24), foil(3.5 * s, -.005, .06, .75, .18)]), T2);
+    // Canted tail fins with rudder panels.
+    k.add(loft([foil(0, 0, 0, 3.0, .11), foil(0, 0, 1.0, 3.1, .09), foil(0, 0, 2.2, 3.5, .05)].map((q, i) => q.map(([, y, z]) => [y + i * .42, i * 1.25, z]))), G, 2.3 * s, .5, 2.4, 0, 0, 0, s, 1, 1);
+    k.add(loft([foil(0, 0, 1.62, 3.31, .085), foil(0, 0, 2.2, 3.52, .06)].map((q, i) => q.map(([, y, z]) => [y + (1.5 + i * .5) * .336, 1.875 + i * .635, z]))), O, 2.3 * s, .5, 2.4, 0, 0, 0, s, 1, 1);
+    k.lit(new THREE.SphereGeometry(.07, 6, 5), [1, .3, .2], 3.15 * s, 3.05, 5.6);
+    k.lit(new THREE.BoxGeometry(.05, .05, 1.5), [.3, .9, 1], 1.72 * s, .42, -.4);
   }
-  k.lit(new THREE.BoxGeometry(.5, .05, .06), [1, .95, .8], 0, -.2, -8.0);
-  const g = k.done(), gear = new Kit();
-  for (const [x, z] of [[0, -4.4], [1.9, 2.6], [-1.9, 2.6]]) gear.cyl(.09, .12, 1.7, C.dark, x, -1.1, z, 0, 0, x * .06).cyl(.42, .5, .14, C.grey, x * 1.05, -1.95, z);
-  g.userData.gear = gear.done(); g.add(g.userData.gear); return g;
+  // Belly: heat tiles and vertical thrusters.
+  k.add(loft([oval(-9.4, .2, .01, .02, -.46), oval(-5.6, .8, .01, .06, -.56), oval(1.4, 1.7, .01, .08, -.70), oval(4.6, 1.5, .01, .05, -.56)]), B);
+  k.lit(new THREE.BoxGeometry(.4, .05, .06), [1, .95, .8], 0, -.2, -8.9);
+  root.add(done(k));
+  // Moving parts.
+  const part = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }, A = {wings: [], flaps: [], petals: [], flames: [], glows: [], tips: []};
+  for (const s of sx) {
+    const w = part(root, 3.1 * s, -.02, 2.2), o = kit();   // the outer wing swings back with speed
+    o.add(loft([foil(-.1 * s, 0, -1.6, 2.1, .19), foil(2.2 * s, -.07, -.5, 2.0, .13), foil(4.4 * s, -.16, .9, 2.0, .06)]), W); o.add(loft([foil(3.3 * s, -.115, .22, 1.99, .115), foil(4.45 * s, -.16, .9, 2.02, .075)]), O);
+    o.add(loft([foil(-.1 * s, .012, -1.63, -.75, .15), foil(3.3 * s, -.10, .17, .62, .09)]), T2);
+    o.box(.12, .16, 2.4, D, 4.45 * s, -.16, 1.3); o.lit(new THREE.SphereGeometry(.1, 6, 5), s > 0 ? [.3, 1, .5] : [1, .2, .15], 4.5 * s, -.16, .2);
+    w.add(done(o)); const f = part(w, 1.4 * s, -.03, 2.02), fk = kit(); fk.box(2.5, .07, .62, G, 0, 0, .3); f.add(done(fk)); A.wings.push([w, s]); A.flaps.push([f, s]);
+    const tip = part(w, 4.45 * s, -.16, 2.4); A.tips.push(tip);
+  }
+  for (const [x, y, z, R] of [[2.35, -.06, 5.5, .56], [-2.35, -.06, 5.5, .56], [0, .02, 5.1, .86]]) {
+    const e = part(root, x, y, z), ek = kit(); ek.add(new THREE.CylinderGeometry(R * .72, R * .95, .35, 22, 1, true), D, 0, 0, .1, Math.PI / 2, 0, 0); ek.lit(new THREE.CircleGeometry(R * .7, 20), [.6, .85, 1], 0, 0, .06); e.add(done(ek));
+    // Nozzle petals: one mesh, narrowed and opened by scaling.
+    const nz = part(e, 0, 0, .2), pk = kit(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, g = new THREE.BoxGeometry(R * .5, .05, R * 1.15); g.rotateX(.2); g.translate(0, R * .82, R * .55); g.rotateZ(a); pk.add(g, i % 2 ? G : D); } nz.add(done(pk)); A.petals.push(nz);
+    const fl = flame(U, R * .82); fl.position.set(0, 0, .25); e.add(fl); A.flames.push(fl);
+  }
+  // Small downward jets, seen when hovering and landing.
+  A.lift = []; for (const [x, z] of [[1.3, -3.6], [-1.3, -3.6], [2.4, 3], [-2.4, 3]]) { const f = flame(U, .26); f.position.set(x, -.6, z); f.rotation.x = Math.PI / 2; f.visible = false; root.add(f); A.lift.push(f); }
+  const gear = kit(); for (const [x, z] of [[0, -5], [2.2, 2.6], [-2.2, 2.6]]) gear.cyl(.1, .14, 1.6, D, x, -1.1, z, 0, 0, x * .06).cyl(.09, .09, 1.1, G, x, -.9, z + .5, .7, 0, 0).cyl(.44, .52, .14, G, x * 1.05, -1.95, z);
+  A.gear = done(gear); root.add(A.gear);
+  // dt, thrust 0..1, boost 0..1, stick right/up, speed share 0..1 of wing sweep, hover 0..1, time
+  let sweep = 0, bo = 0, th = 0, el = 0, ai = 0, ho = 0;
+  root.userData.step = (dt, thrust, boost, right, up, fast, hover, gearDown) => {
+    const k = v => Math.min(1, dt * v); sweep += (fast - sweep) * k(1.4); bo += (boost - bo) * k(6); th += (thrust - th) * k(5); el += (up - el) * k(9); ai += (right - ai) * k(9); ho += (hover - ho) * k(5);
+    for (const [w, s] of A.wings) w.rotation.y = -s * (sweep * .62 - .08); for (const [f, s] of A.flaps) f.rotation.x = -el * .5 + ai * s * .45 - ho * .5;
+    for (const p of A.petals) p.scale.x = p.scale.y = .9 + th * .06 + bo * .16; for (const f of A.flames) { f.material.uniforms.uT.value = th; f.material.uniforms.uB.value = bo; f.visible = th > .02 || bo > .02; }
+    for (const f of A.lift) { f.visible = ho > .05; f.material.uniforms.uT.value = ho * .28; } A.gear.visible = gearDown;
+  };
+  root.userData.tips = A.tips; root.userData.mats = [solid]; return root;
 }
 
 const DEEP = 14;  // foundations reach below ground so slopes never show a gap

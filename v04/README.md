@@ -15,6 +15,7 @@ Digging by hand while landed on an unbuilt deposit means the player can never ru
 - `sky.mjs`: shared shader code (sky, haze, light, tone mapping) and the colours of each planet (`LOOK`).
 - `life.mjs`: trees, crystals, stones, grass, drifting bells and glider flocks, instanced on wrapped grids around the camera.
 - `models.mjs`: the ship and base buildings, merged to one solid and one glowing mesh each.
+- `flight.mjs`: attitude (quaternion, no pitch limit, so loops work), automatic landing and closed-throttle descent. Pure maths, tested without a browser.
 - `audio.mjs`: every sound is rendered from small physical models into buffers at load (no samples, no bare oscillators), then mixed by throttle, air density, speed and height.
 - `app.mjs`: three.js r128 (vendored), clipmap of 12 grid levels bent onto the sphere, flight, autopilot, UI.
 - Tests: `tests/v04.test.mjs` (`npm test`). Test page: `node scripts/bundle-v04.mjs out.html`.

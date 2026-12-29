@@ -17,7 +17,7 @@ Teemu's space game for the phone browser. Goal (2026-12-15): an open space sim i
 
 - `v03/` (Claude PR, branch `claude/avaruus-v03`, 2026-12-22) = Avaruusseikkailu 0.3, Teemu's "laaja parannuskierros, pelillistä monimuotoisuutta" round, built on cargo3d but self-contained: 4 systems (Kestrel, Vela, Nyx, Aurora), 6 mission types, laser combat, mining, points of interest, cruise signals, customs scans and smuggling, 4 ships, ranks, daily news. Files `game.mjs` (rules, save key `avaruus-v03`), `world.mjs` (generated scenery), `app.mjs`; tests `tests/v03.test.mjs`; test page via `node scripts/bundle-v03.mjs`; debug hook `window.__space`. See `v03/README.md`. Codi reviews and merges/publishes; Claude does not.
 
-- `v04/` = 0.4. PR #32 (`claude/avaruus-v04`) is the exploration base; the stacked PR (`claude/project-thread-4c0l7c` → `claude/avaruus-v04`, 2026-12-28) adds "Tukikohdat", the direction Teemu picked: scan, build bases, upgrade the ship, open a second planet (Louhi). It also adds the new ship, plants, animals, day and night, and simulated sound. Files and rules: `v04/README.md`. Phone FPS, sound by ear and the length of the progression are not checked by a person yet (the container has only a software GPU).
+- `v04/` = 0.4. PR #32 (`claude/avaruus-v04`) is the exploration base; the stacked PR (`claude/project-thread-4c0l7c` → `claude/avaruus-v04`, 2026-12-28) adds "Tukikohdat", the direction Teemu picked: scan, build bases, upgrade the ship, open a second planet (Louhi). It also adds the new ship, plants, animals, day and night, and simulated sound. Files and rules: `v04/README.md`. Phone FPS, sound by ear and the length of the progression are not checked by a person yet (the container has only a software GPU). After Teemu's first phone test (2026-12-28) flight is quaternion based (`flight.mjs`, loops), landing works anywhere, and the ship, rocket sound and draw distance were redone.
 
 ## Open work and decisions
 
@@ -32,7 +32,7 @@ Teemu's space game for the phone browser. Goal (2026-12-15): an open space sim i
 - Slingshot flight loop: too hard to aim on a phone.
 - The 3D cockpit demo artifact was "ihan kiva demo" and led to the cargo3d direction.
 
-- 0.4 without bases: "elämätön planeetta", weak graphics, hard controls, engine glow when climbing. Sound must not be simple oscillator beeps ("Commodore-tason").
+- 0.4 without bases: "elämätön planeetta", weak graphics, hard controls, engine glow when climbing. Sound must not be simple oscillator beeps ("Commodore-tason"). First Tukikohdat test: landing worked badly, sound lacked ripping rocket power, short draw distance, dull ship, no loops.
 - Resizing the renderer after drawing clears the canvas and shows as a black frame: change the pixel ratio before `render()`.
 
 ## Next

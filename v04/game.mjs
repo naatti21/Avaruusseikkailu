@@ -46,11 +46,12 @@ export const FINALE = 'Kaikki kahdeksan merkkiä on löydetty. Tornin signaali k
 export const FINALE2 = 'Louhen masto syttyy, ja taivaalta vastataan. Kuuran miehistö on elossa, yhden hypyn päässä. Kaksi maailmaa on nyt sinun tukikohtiesi varassa.';
 
 export const FEATS = [
-  {id: 'land', name: 'Ensiaskeleet', how: 'Laskeudu pinnalle: kaasu nollaan lähellä maata.'},
+  {id: 'land', name: 'Ensiaskeleet', how: 'Laskeudu pinnalle: Laskeudu-napilla tai kaasu nollaan.'},
   {id: 'clouds', name: 'Pilvien läpi', how: 'Lennä pilvikerroksen läpi.'},
   {id: 'low', name: 'Pintalento', how: 'Lennä 5 sekuntia alle 40 metrissä yli 250 m/s.'},
   {id: 'lava', name: 'Laavan yllä', how: 'Lennä laavavirran yli alle 150 metrissä.'},
   {id: 'arch', name: 'Pujottelija', how: 'Lennä Kanjonin kaaren alta.'},
+  {id: 'loop', name: 'Silmukka', how: 'Lennä täysi silmukka: pidä nokkaa ylös vetävä ohjaus pohjassa.'},
   {id: 'orbit', name: 'Takaisin avaruuteen', how: 'Nouse pinnalta yli 100 km korkeuteen.'},
 ];
 

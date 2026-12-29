@@ -5,7 +5,7 @@ export const LOOK = [
   {hor: [.56, .82, .98], zen: [.035, .21, .64], pl0: [.05, .24, .13], pl1: [.34, .50, .14], gr0: [.62, .50, .32], gr1: [.92, .82, .62], sea0: [.03, .42, .44], sea1: [.005, .06, .14], tree: [.055, .27, .12], tree2: [.62, .27, .05]},
   {hor: [.96, .58, .44], zen: [.26, .12, .38], pl0: [.24, .05, .13], pl1: [.58, .22, .20], gr0: [.38, .22, .26], gr1: [.80, .54, .44], sea0: [.10, .50, .38], sea1: [.03, .06, .10], tree: [.10, .42, .46], tree2: [.70, .16, .40]},
 ];
-const NAMES = ['hor', 'zen', 'pl0', 'pl1', 'gr0', 'gr1', 'sea0', 'sea1'];
+const NAMES = ['tree', 'tree2', 'hor', 'zen', 'pl0', 'pl1', 'gr0', 'gr1', 'sea0', 'sea1'];
 export const LU = Object.fromEntries(NAMES.map(n => ['u_' + n, {value: [0, 0, 0]}]));
 export function setLook(i) { for (const n of NAMES) for (let k = 0; k < 3; k++) LU['u_' + n].value[k] = LOOK[i][n][k]; }
 setLook(0);

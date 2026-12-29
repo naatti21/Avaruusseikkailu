@@ -1,7 +1,7 @@
 // Avaruusseikkailu 0.4: all sound is computed here from simple physical models, no samples and no bare oscillators.
 // The loops are rendered once into buffers while the start screen is open and then only mixed, so flying costs almost no CPU.
 //   turbine: blade-passing partials of two shafts with wandering speed; rumble: brown noise with combustion surges;
-//   jet: turbulent exhaust noise with skewed pressure spikes ("crackle"); wind: slow gusts over pink noise.
+//   jet: turbulent exhaust noise with skewed pressure spikes; rocket: N-wave shock trains ("crackle"), overdriven; wind: slow gusts.
 const SEED = {v: 12345};
 const rnd = () => { SEED.v = (SEED.v * 1664525 + 1013904223) >>> 0; return SEED.v / 4294967296; };
 const nse = () => rnd() * 2 - 1;
@@ -45,6 +45,37 @@ export const RENDER = {
     const n = sr * 6, f = sr, d = new Float32Array(n + f); let a = 0, b = 0, g = 0, gt = .5;
     for (let i = 0; i < d.length; i++) { if (rnd() < 1.5 / sr) gt = .3 + rnd() * .7; g += (gt - g) * .00006; a += (nse() - a) * .12; b += (a - b) * .02; d[i] = (a - b) * (.35 + g); }
     return norm(loopFold(d, n, f), .8);
+  },
+  // Rocket: a train of steep pressure fronts over torn low noise, overdriven. This is the ripping sound:
+  // each front is an N-wave (jump up, straight fall below zero, jump back), and they come in uneven bursts.
+  rocket(sr) {
+    const n = sr * 6, f = sr, d = new Float32Array(n + f); let a = 0, b = 0, c = 0, burst = .6, bt = .6, hp = 0;
+    for (let i = 0; i < d.length; i++) { const w = nse(); a += (w - a) * .03; b += (a - b) * .03; c += (w - c) * .22; if (rnd() < 11 / sr) bt = .25 + rnd() * 1.1; burst += (bt - burst) * .0009; d[i] = (b * 13 + a * 2.6) * (.6 + burst * .5) + c * .32 * burst; }
+    for (let t = 0; t < d.length;) { const amp = .35 + rnd() * rnd() * 2.6, len = (sr * (.0012 + rnd() * .0062)) | 0; for (let i = 0; i < len && t + i < d.length; i++) d[t + i] += amp * (1 - 2 * i / len); t += len + (sr * rnd() * rnd() * .016) | 0; }
+    for (let i = 0; i < d.length; i++) { hp += (d[i] - hp) * .006; d[i] = Math.tanh((d[i] - hp) * 1.5); }
+    return norm(loopFold(d, n, f), .92);
+  },
+  // Afterburner lighting: a cough of unburnt fuel, the blast, then tearing air that settles.
+  ignite(sr) {
+    const n = sr * 2.4 | 0, d = new Float32Array(n); let a = 0, b = 0, p = 0, e = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr, u = t - .07, w = nse(); a += (w - a) * (.05 + .4 * Math.exp(-Math.max(0, u) * 5)); b += (w - b) * .03; if (u > 0 && rnd() < (420 * Math.exp(-u * 2) + 20) / sr) e = .6 + rnd() * 1.6; e *= 1 - 900 / sr;
+      p += 6.2832 * (34 + 70 * Math.exp(-Math.max(0, u) * 11)) / sr; d[i] = u < 0 ? a * .8 * t / .07 : Math.tanh((Math.sin(p) * 1.8 * Math.exp(-u * 3.4) + a * 3.2 * Math.exp(-u * 2.2) + b * 7 * Math.exp(-u * 1.7) + e * 1.1 * Math.exp(-u * 1.6)) * 1.5) * Math.min(1, (n - i) / sr * 3); }
+    return norm(d, .95);
+  },
+  // Sonic boom: the two fronts of the ship's pressure wave and the rumble rolling away.
+  boom(sr) {
+    const n = sr * 3 | 0, d = new Float32Array(n); let l = 0, m = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = nse(); l += (w - l) * .02; m += (w - m) * .2; let s = 0; for (const t0 of [.02, .115]) { const u = t - t0; if (u > 0) s += (1 - u * 22) * Math.exp(-u * 26) * 1.7 + m * Math.exp(-u * 45) * 1.6; } d[i] = Math.tanh(s * 1.4) + l * 5 * Math.exp(-t * 1.5) * Math.min(1, t * 9); }
+    return norm(d, .95);
+  },
+  // Steering thruster: a short hard hiss with a valve click.
+  puff(sr) {
+    const n = sr * .38 | 0, d = new Float32Array(n); let a = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = nse(); a += (w - a) * .45; d[i] = (w - a * .6) * Math.min(1, t * 260) * Math.exp(-t * 13) + (t < .004 ? w : 0); }
+    return norm(d, .5);
+  },
+  // Call of the drifting bells: breathy, sliding, far away.
+  call(sr) {
+    const n = sr * 3.4 | 0, d = new Float32Array(n); let p = 0, q = 0, l = 0; for (let i = 0; i < n; i++) { const t = i / n, w = nse(); const f = 190 + 120 * Math.sin(t * 3.14) + 34 * Math.sin(t * 9) + l * 60; l += (w - l) * .002; p += 6.2832 * f / sr; q += 6.2832 * f * 1.503 / sr; const e = Math.sin(t * 3.1416) ** 2; d[i] = (Math.sin(p + .7 * Math.sin(p)) + .5 * Math.sin(q) + l * 20) * e; }
+    return norm(d, .4);
   },
   // Struck metal: inharmonic plate modes with an impact burst.
   clang(sr) {
@@ -90,13 +121,17 @@ export const RENDER = {
     return norm(loopFold(d, n, f), .7);
   },
 };
-const ONCE = ['clang', 'thud', 'servo', 'scan', 'cargo', 'find'];
+const ONCE = ['ignite', 'boom', 'puff', 'call', 'clang', 'thud', 'servo', 'scan', 'cargo', 'find'];
 
-let AC = null, master = null, rev = null, on = false, ready = false; const buf = {}, node = {}; let boostG = 0, spool = 0;
+let AC = null, master = null, rev = null, on = false, ready = false; const buf = {}, node = {}; let boostG = 0, spool = 0, drive = null, wasBoost = false, wasFast = false, puffT = 0, callT = 12;
 export function init() {
   if (AC) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .2;
   master = AC.createGain(); master.gain.value = 0; master.connect(comp); comp.connect(AC.destination);
+  // Engines share one overdriven bus. The curve adds the upper harmonics that a phone speaker can actually play.
+  drive = AC.createGain(); const ws = AC.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; cv[i] = Math.tanh(2.6 * x + .35 * x * x) / Math.tanh(2.6); } ws.curve = cv; ws.oversample = '2x';
+  const body = AC.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 420; body.Q.value = .7; body.gain.value = 5; const edge = AC.createBiquadFilter(); edge.type = 'peaking'; edge.frequency.value = 1900; edge.Q.value = .6; edge.gain.value = 4; const dc = AC.createBiquadFilter(); dc.type = 'highpass'; dc.frequency.value = 28;
+  drive.connect(ws); ws.connect(dc); dc.connect(body); body.connect(edge); edge.connect(master);
   // Open-air reverb: decaying noise, darker with time, different in each ear.
   const sr = AC.sampleRate, ir = AC.createBuffer(2, sr * 2.4 | 0, sr);
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let l = 0; for (let i = 0; i < d.length; i++) { const t = i / sr; l += (nse() - l) * (.5 * Math.exp(-t * 2) + .03); d[i] = l * Math.exp(-t * 2.6); } }
@@ -110,16 +145,17 @@ export function prepare(cb) {
   running = true; const next = () => { const k = names.shift(); if (k) { raw[k] = RENDER[k](SR); setTimeout(next, 16); } else { running = false; if (done) { done(); done = null; } } };
   setTimeout(next, 60);
 }
-function loop(name, type, freq, q, pan, offset) {
+function loop(name, type, freq, q, pan, offset, out = master) {
   const s = AC.createBufferSource(); s.buffer = buf[name]; s.loop = true; const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = AC.createGain(); g.gain.value = 0;
-  s.connect(f); f.connect(g); if (AC.createStereoPanner && pan) { const p = AC.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(master); } else g.connect(master);
+  s.connect(f); f.connect(g); if (AC.createStereoPanner && pan) { const p = AC.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out); } else g.connect(out);
   s.start(0, offset || 0); return {s, f, g};
 }
 function start() {
   // Left and right engine are the same buffer at different points and speeds, which gives real width.
   node.turL = loop('turbine', 'lowpass', 1800, .5, -.45, 0); node.turR = loop('turbine', 'lowpass', 1800, .5, .45, 1.7);
-  node.jetL = loop('jet', 'lowpass', 600, .4, -.5, 0); node.jetR = loop('jet', 'lowpass', 600, .4, .5, 2.3);
-  node.rum = loop('rumble', 'lowpass', 190, .6, 0, 0); node.burn = loop('jet', 'lowpass', 900, .5, 0, 3.1);
+  node.jetL = loop('jet', 'lowpass', 600, .4, -.5, 0, drive); node.jetR = loop('jet', 'lowpass', 600, .4, .5, 2.3, drive);
+  node.rkL = loop('rocket', 'lowpass', 900, .5, -.35, 0, drive); node.rkR = loop('rocket', 'lowpass', 900, .5, .35, 3.1, drive); node.lift = loop('rocket', 'bandpass', 700, .5, 0, 1.3);
+  node.rum = loop('rumble', 'lowpass', 190, .6, 0, 0, drive); node.burn = loop('rocket', 'lowpass', 2600, .5, 0, 4.4, drive);
   node.wind = loop('wind', 'bandpass', 500, .5, 0, 0); node.heat = loop('rumble', 'lowpass', 420, .4, 0, 2); node.drill = loop('drill', 'lowpass', 1100, .5, 0, 0);
   node.jetL.g.connect(rev); node.jetR.g.connect(rev); ready = true;
 }
@@ -131,21 +167,28 @@ export function play(name, gain = 1, rate = 1, delay = 0) {
 }
 const set = (p, v, tc) => p.setTargetAtTime(v, AC.currentTime, tc);
 let acc = 0;
-// Called every frame, applied 20 times a second. air: 0 in space, 1 at sea level.
-export function step(dt, thr, boost, speed, air, agl, heat, landed, drill) {
-  if (!ready || !on) return;
-  spool += ((landed ? .12 : .22 + thr * .78) - spool) * Math.min(1, dt * 1.1);       // turbines have inertia
-  boostG += ((boost && !landed ? 1 : 0) - boostG) * Math.min(1, dt * (boost ? 5 : 2.2));
+// Called every frame, applied 20 times a second. e: {thr, boost, speed, air (0 space .. 1 sea level), agl, heat, landed, drill, hover, steer}
+export function step(dt, e) {
+  if (!ready || !on) return; const {thr, boost, speed, air, agl, heat, landed, drill, hover} = e, burn = boost && !landed;
+  spool += ((landed ? .1 : .2 + thr * .8) - spool) * Math.min(1, dt * (thr > spool ? 1.7 : 1));       // turbines have inertia
+  boostG += ((burn ? 1 : 0) - boostG) * Math.min(1, dt * (burn ? 7 : 2.4));
+  if (burn && !wasBoost) play('ignite', .55 + .35 * air); wasBoost = burn;
+  const fast = speed > 345 && air > .3; if (fast && !wasFast) play('boom', .8 * air); if (fast || speed < 300) wasFast = fast;
+  puffT -= dt; if (e.steer > .55 && puffT < 0 && (air < .5 || hover > .3 || speed < 120)) { puffT = .22 + rnd() * .25; play('puff', .22, .8 + rnd() * .5); }
+  callT -= dt; if (callT < 0) { callT = 14 + rnd() * 22; if (air > .5 && agl < 900) play('call', .16, .7 + rnd() * .7); }
   acc += dt; if (acc < .05) return; acc = 0;
-  const near = agl < 80 ? 1 - agl / 80 : 0, inside = .55 + .45 * air;                 // in vacuum only the hull carries sound
-  const pitch = .5 + spool * .62 + boostG * .12, tg = (.035 + spool * .075) * inside, jg = spool * spool * .30 * inside * (1 + near * .5);
+  const near = agl < 80 ? 1 - agl / 80 : 0, inside = .6 + .4 * air, p = spool, full = Math.max(0, p - .25) / .75;                 // in vacuum only the hull carries sound
+  const pitch = .5 + p * .62 + boostG * .12, tg = (.05 + p * .06) * inside * (1 - boostG * .4), open = .35 + .65 * air;
   set(node.turL.s.playbackRate, pitch * .994, .12); set(node.turR.s.playbackRate, pitch * 1.007, .12);
-  set(node.turL.g.gain, tg, .1); set(node.turR.g.gain, tg, .1); set(node.turL.f.frequency, 700 + spool * 2600 * (.35 + .65 * air), .15); set(node.turR.f.frequency, 700 + spool * 2600 * (.35 + .65 * air), .15);
-  set(node.jetL.g.gain, jg, .12); set(node.jetR.g.gain, jg, .12); const jf = (260 + spool * 1500) * (.3 + .7 * air) + near * 500; set(node.jetL.f.frequency, jf, .12); set(node.jetR.f.frequency, jf * 1.06, .12);
-  set(node.jetL.s.playbackRate, .75 + spool * .3, .2); set(node.jetR.s.playbackRate, .72 + spool * .3, .2);
-  set(node.rum.g.gain, .16 + spool * .34 + boostG * .25, .15); set(node.rum.s.playbackRate, .7 + spool * .5, .2);
-  set(node.burn.g.gain, boostG * .55 * inside, .06); set(node.burn.f.frequency, 500 + 1700 * air + boostG * 500, .1); set(node.burn.s.playbackRate, .62, .1);
-  const w = Math.min(1, speed / 900) * air; set(node.wind.g.gain, w * .34 + (landed ? .07 * air : 0), .2); set(node.wind.f.frequency, 260 + Math.min(1600, speed * 1.5), .25);
-  set(node.heat.g.gain, heat * .9, .15); set(node.heat.s.playbackRate, 1.3 + heat * .5, .2);
+  set(node.turL.g.gain, tg, .1); set(node.turR.g.gain, tg, .1); const tf = 700 + p * 2600 * open; set(node.turL.f.frequency, tf, .15); set(node.turR.f.frequency, tf, .15);
+  const jg = p * p * .22 * inside * (1 + near * .5), jf = (300 + p * 1700) * open + near * 500; set(node.jetL.g.gain, jg, .12); set(node.jetR.g.gain, jg, .12); set(node.jetL.f.frequency, jf, .12); set(node.jetR.f.frequency, jf * 1.06, .12);
+  // The tear grows with thrust and takes over with the burner.
+  const rg = (full * full * .55 + boostG * .5) * inside, rf = (500 + full * 2200 + boostG * 3200) * open; set(node.rkL.g.gain, rg, .08); set(node.rkR.g.gain, rg, .08); set(node.rkL.f.frequency, rf, .1); set(node.rkR.f.frequency, rf * 1.1, .1);
+  set(node.rkL.s.playbackRate, .72 + full * .22 + boostG * .1, .15); set(node.rkR.s.playbackRate, .69 + full * .22 + boostG * .1, .15);
+  set(node.rum.g.gain, .14 + p * .34 + boostG * .3, .12); set(node.rum.s.playbackRate, .7 + p * .5, .2);
+  set(node.burn.g.gain, boostG * .8 * inside, .05); set(node.burn.f.frequency, 900 + 4200 * air, .1); set(node.burn.s.playbackRate, .5, .1);
+  set(node.lift.g.gain, hover * .34 * (.6 + near * .7), .08); set(node.lift.s.playbackRate, 1.1, .1);
+  const w = Math.min(1, speed / 900) * air; set(node.wind.g.gain, w * .4 + (landed ? .07 * air : 0), .2); set(node.wind.f.frequency, 260 + Math.min(1600, speed * 1.5), .25);
+  set(node.heat.g.gain, heat * 1.0, .15); set(node.heat.s.playbackRate, 1.3 + heat * .5, .2);
   set(node.drill.g.gain, drill * .35, .2);
 }

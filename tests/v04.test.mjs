@@ -5,6 +5,7 @@ import * as G from '../v04/game.mjs';
 import * as T from '../v04/terrain.mjs';
 import * as B from '../v04/bases.mjs';
 import {RENDER} from '../v04/audio.mjs';
+import * as F from '../v04/flight.mjs';
 
 test('terrain: deterministic, land and sea both present, biomes have their character', () => {
   assert.equal(T.height(1234.5, -987.25), T.height(1234.5, -987.25));
@@ -154,3 +155,25 @@ test('drones keep working on the planet left behind, also right after loading a 
   B.offline(r.eco, 1000 + 3600e3, B.links(r.eco, G.allSites())); assert.equal(Math.round(r.eco.stock.metalli - m), 1200); assert.equal(r.eco.sites['1:0'].s, 0);
 });
 test('site id gives the same kind as its index', () => { for (let i = 0; i < B.SITES; i++) assert.equal(B.idKind('1:' + i), B.siteKind(i)); });
+
+const craft = (x, y, z, yaw, pitch) => { const o = {...F.newAxes(), x, y, z, speed: 300}; F.orient(o, yaw, pitch); return o; };
+test('a full loop can be flown and ends level on the old heading', () => {
+  const o = craft(0, 2000, 0, .7, 0); let done = false, low = 1, t = 0;
+  for (; t < 8 && !done; t += 1 / 60) { F.steer(o, 0, 1, 1 / 60); low = Math.min(low, o.u[1]); done = F.loopStep(o, 1, 1 / 60); }
+  assert.ok(done && low < -.95, 'went over the top'); assert.ok(o.u[1] > .6 && Math.abs(o.yaw - .7) < .05);
+  const p = craft(0, 2000, 0, .7, 0); for (let i = 0; i < 150; i++) F.steer(p, 0, 1, 1 / 60); assert.ok(p.u[1] < -.8); for (let i = 0; i < 200; i++) F.steer(p, 0, 0, 1 / 60);
+  assert.ok(p.u[1] > .95, 'letting go on top rolls upright');
+  const q = craft(0, 0, 0, 0, 0); for (let i = 0; i < 60; i++) F.steer(q, 1, 0, 1 / 60); assert.ok(q.yaw < -.9 && q.u[1] > .97, 'a plain turn stays level');
+});
+test('automatic landing reaches the spot softly from any direction', () => {
+  for (const [x, y, z, yaw] of [[1433, 900, 13000, 0], [1433, 900, 13000, 3], [3000, 4000, 9500, 1], [1433, 200, 8620, 0], [-3000, 700, 5000, -2]]) for (const dt of [1 / 60, 1 / 20]) {
+    const o = craft(x, y, z, yaw, -.3), a = {x: 1433, z: 8618, floor: 2.75, yaw: 0, vx: o.f[0] * 300, vy: 0, vz: o.f[2] * 300}; let t = 0, ok = false, min = 1e9;
+    for (; t < 40 && !ok; t += dt) { ok = F.landStep(o, a, T.ground, dt); min = Math.min(min, o.y - T.ground(o.x, o.z)); }
+    assert.ok(ok, 'lands from ' + [x, y, z, yaw]); assert.ok(min > 2.7 && Math.abs(a.vy) < 2.5, 'never through the ground, soft touch'); assert.ok(Math.hypot(o.x - a.x, o.z - a.z) < 1);
+  }
+  const o = craft(1433, 800, 8618, 0, 0); o.speed = 0; let t = 0; while (t < 40 && !F.sinkStep(o, 2.1, T.ground, 1 / 60)) t += 1 / 60; assert.ok(t < 25, 'closed throttle sets the ship down');
+});
+test('rocket sound: loud, dense and broken up by pressure fronts', () => {
+  const d = RENDER.rocket(12000); let e = 0, jumps = 0; for (let i = 1; i < d.length; i++) { assert.ok(Number.isFinite(d[i])); e += d[i] * d[i]; if (d[i] - d[i - 1] > .45) jumps++; }
+  assert.ok(Math.sqrt(e / d.length) > .25); assert.ok(jumps > 200, 'steep fronts: ' + jumps);
+});
