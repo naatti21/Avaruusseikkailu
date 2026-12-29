@@ -720,7 +720,7 @@ function misDraw() {
   if (mis.caps) for (let i = 0; i < mis.total; i++) { const c = mis.caps[i]; capM[i].visible = !c.state; if (!c.state) { putAt(capM[i], c.x, c.y, c.z); capM[i].rotation.set(0, t * .8 + i, Math.sin(t * .9 + i) * .12); } }
   if (mis.spots) {
     for (let i = 0; i < 3; i++) { const q = mis.spots[i], v = spotM[i], cur = i === mis.n; v.g.visible = i >= mis.n; if (v.g.visible) { putAt(v.g, q.x, q.y + 3, q.z); v.m.opacity = cur ? .5 + .3 * pulse : .2; v.c.material.opacity = cur ? .4 : .15; } }
-    Y.impact(S, T.ground, IMP); putAt(MV.reticle, IMP[0], T.ground(IMP[0], IMP[1]) + 3, IMP[1]); MV.reticle.visible = !mis.crate.on && !S.landed; const c = mis.crate; MV.crate.visible = c.on; if (c.on) { putAt(MV.crate, c.x, c.y, c.z); MV.crate.rotation.set(t * 2, t, 0); }
+    const seen = Y.impact(S, T.ground, IMP); if (seen) putAt(MV.reticle, IMP[0], T.ground(IMP[0], IMP[1]) + 3, IMP[1]); MV.reticle.visible = !!seen && !mis.crate.on && !S.landed; const c = mis.crate; MV.crate.visible = c.on; if (c.on) { putAt(MV.crate, c.x, c.y, c.z); MV.crate.rotation.set(t * 2, t, 0); }
   }
   if (mis.whale) { const w = mis.whale; putAt(MV.whale, w.x, w.y, w.z); MV.whale.rotation.set(0, 0, 0); MV.whale.rotateY(w.h); MV.whale.rotateX(w.pitch); whaleM.tick(w.t, w.v, w.charge, mis.phase ? mis.n : -1); MV.wave.visible = w.wave >= 0; if (w.wave >= 0) { MV.wave.position.copy(MV.whale.position); MV.wave.scale.setScalar(Math.max(1, w.wave)); waveM.uniforms.uA.value = Math.max(0, 1 - w.wave / (Y.R_PULSE + 60)); } }
   if (mis.site && !mis.phase) { putAt(MV.rescue, mis.site.x, mis.site.y, mis.site.z); MV.rescue.children[2].material.opacity = pulse; }

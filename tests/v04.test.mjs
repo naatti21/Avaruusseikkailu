@@ -196,8 +196,9 @@ test('precision drop: the reticle tells where the crate lands', () => {
   const p = Y.fresh(), o = offerOf(p, 'drop'), S = {...craft(1433, 600, 9000, 0, 0), landed: false}, m = Y.start(o, p, env, S), g = m.spots[0];
   Object.assign(S, {x: g.x, z: g.z + 500, y: g.y + 250, speed: 200}); const i = Y.impact(S, T.ground, [0, 0]); assert.ok(Y.release(m, S)); assert.ok(!Y.release(m, S), 'one crate at a time'); let t = 0; while (m.crate.on && t < 30) { Y.step(m, S, 0, 0, 0, T.ground, 1 / 60); t += 1 / 60; } assert.ok(Math.hypot(m.crate.x - i[0], m.crate.z - i[1]) < 12);
   // Also over broken ground, where the first ridge stops the crate (the first case was off by 2.4 km).
-  for (const [x, y, z, yaw, sp, pitch] of [[20820, 592.8, -16056, 4, 420, 0], ...Array.from({length: 60}, (_, k) => [20000 + k * 331, 0, -16000 + k * 217, k, 150 + k * 9, (k % 5 - 2) * .12])]) {
-    const c = craft(x, y || T.ground(x, z) + 60 + (yaw * 53) % 700, z, yaw, pitch); c.speed = sp; const q = Y.start(o, p, env, S), a = Y.impact(c, T.ground, [0, 0]); Y.release(q, c); let t = 0; while (q.crate.on && t < 60) { Y.step(q, c, 0, 0, 0, T.ground, 1 / 60); t += 1 / 60; }
+  // Fast and steeply upwards the crate flies for about two minutes.
+  for (const [x, y, z, yaw, sp, pitch] of [[20820, 592.8, -16056, 4, 420, 0], [20000, 2000, -22000, 0, 1600, 1], [20000, 2000, -22000, 2, 2400, 1.4], [5000, 9000, 3000, 1, 1600, .5], ...Array.from({length: 60}, (_, k) => [20000 + k * 331, 0, -16000 + k * 217, k, 150 + k * 9, (k % 5 - 2) * .12])]) {
+    const c = craft(x, y || T.ground(x, z) + 60 + (yaw * 53) % 700, z, yaw, pitch); c.speed = sp; const q = Object.assign(Y.start(o, p, env, S), {limit: 1e9}), a = Y.impact(c, T.ground, [0, 0]); Y.release(q, c); let t = 0; while (q.crate.on && t < 400) { Y.step(q, c, 0, 0, 0, T.ground, 1 / 60); t += 1 / 60; }
     assert.ok(Math.hypot(q.crate.x - a[0], q.crate.z - a[1]) < 45, [x, z, yaw, Math.hypot(q.crate.x - a[0], q.crate.z - a[1])].join(' '));
   }
 });
