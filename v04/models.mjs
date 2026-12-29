@@ -157,7 +157,7 @@ export const MODULE = {
     for (let i = 0; i < 9; i++) k.add(new THREE.TorusGeometry(4.3 - i * .36, .22, 5, 18), i % 3 ? C.grey : C.orange, 0, 10 + i * 9.6, 0, Math.PI / 2, 0, 0); k.lit(new THREE.OctahedronGeometry(2.6), [.45, 1, .85], 0, 97, 0);
     const g = k.done(), rings = []; for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(6 + i * 3, .25, 6, 40), new THREE.MeshBasicMaterial({color: 0x7affd0, fog: false})); r.position.y = 97; g.add(r); rings.push(r); }
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 5000, 8, 1, true), new THREE.MeshBasicMaterial({color: 0x7affd0, transparent: true, opacity: .4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); beam.position.y = 2600; g.add(beam);
-    return {g, tick(t) { rings.forEach((r, i) => { r.rotation.set(t * (.4 + i * .2), t * (.3 - i * .15), 0); }); beam.material.opacity = .3 + .15 * Math.sin(t * 2); }};
+    return {g, tick(t) { for (let i = 0; i < rings.length; i++) rings[i].rotation.set(t * (.4 + i * .2), t * (.3 - i * .15), 0); beam.material.opacity = .3 + .15 * Math.sin(t * 2); }};
   },
   // The plate the ship lands on, with corner lights.
   plate() { const k = new Kit(); k.cyl(11, 11.5, 1 + DEEP, C.dark, 0, .15 - DEEP / 2, 0).add(new THREE.RingGeometry(8.2, 8.9, 36), C.orange, 0, .68, 0, -Math.PI / 2, 0, 0); for (let i = 0; i < 8; i++) k.lit(new THREE.SphereGeometry(.3, 6, 5), [.5, 1, .85], Math.cos(i * .7854) * 10.4, .9, Math.sin(i * .7854) * 10.4); return {g: k.done()}; },
