@@ -653,13 +653,15 @@ function goalStep(dt) {
 }
 
 // ---------- Missions: view and flow (rules are in missions.mjs) ----------
-let mis = null, offerList = [], offer = null, offerT = 14, offerShow = 0, offerIx = 0, misDrawn = '', misHud = 0, resT = 0, beepT = 0, missX = 0, missY = 0, missZ = 0;
+let mis = null, offerList = [], offer = null, offerT = 75, offerShow = 0, offerIx = 0, misDrawn = '', misHud = 0, resT = 0, beepT = 0, missX = 0, missY = 0, missZ = 0;
 const MG = {on: true, x: 0, y: 0, z: 0, name: '', col: ''}, IMP = [0, 0], ZAX = new THREE.Vector3(0, 0, 1);
 const freeAt = (x, z) => { if (L.rockTop(x, z) > 0) return false; for (const c of colliders) if (Math.hypot(c.x - x, c.z - z) < 60 + (c.r || 0) + (c.R || 0)) return false; return true; };
 const misEnv = () => ({sample: (x, z) => T.sample(x, z, SMP), ground: T.ground, free: freeAt, bases: siteList.filter(s => B.isBase(B.at(state.eco, s.id))).map(s => ({x: s.x, z: s.z})), engine: B.engine(state.eco), spare: B.perk(state.eco, 'scout', 2) ? 1 : 0});
 function makeOffers() { offerList = Y.offers(state.mis, misEnv(), S.x, S.z, S.yaw); offerIx = 0; return offerList; }
 function reroll() { Y.shuffle(state.mis, Math.random()); offerList = []; }
 let lastOffer = '';
+// Radio calls are rare: three to five minutes of flying apart. The map lists missions at any time.
+const pause = () => 180 + Math.random() * 120;
 const offersStale = () => !offerList.length || Math.hypot(offerList[0].x - S.x, offerList[0].z - S.z) > 16000;
 function hideOffer() { offer = null; $('offer').hidden = true; }
 function showOffer() {
@@ -671,8 +673,8 @@ function startMission(o) {
   if (S.landed) takeoff(); buildMission();
 }
 function clearMission() { mis = null; for (const k in MV) MV[k].visible = false; $('mis').hidden = true; }
-function dropMission() { if (!mis) return; Y.remember(state.mis, mis.type); offerList = []; offerT = 25; clearMission(); persist(); }
-$('ofY').addEventListener('click', () => { if (offer) startMission(offer); }); $('ofN').addEventListener('click', () => { hideOffer(); offerT = 40; }); $('misX').addEventListener('click', dropMission);
+function dropMission() { if (!mis) return; Y.remember(state.mis, mis.type); offerList = []; offerT = pause(); clearMission(); persist(); }
+$('ofY').addEventListener('click', () => { if (offer) startMission(offer); }); $('ofN').addEventListener('click', () => { hideOffer(); offerT = pause(); }); $('misX').addEventListener('click', dropMission);
 // Everything a mission shows is built once and reused.
 const MV = {}; let gateM, capM, spotM, whaleM, waveM, orbGeo, linkGeo;
 {
@@ -704,7 +706,7 @@ function buildMission() {
 }
 function misStep(dt) {
   if (resT > 0) { resT -= dt; if (resT <= 0) $('result').hidden = true; }
-  if (!mis) { if (S.y > 12000 || S.landed || S.auto || S.rise) return; if (offer) { offerShow -= dt; if (offerShow <= 0) { hideOffer(); offerT = 45; } } else { offerT -= dt; if (offerT <= 0) showOffer(); } return; }
+  if (!mis) { if (S.y > 12000 || S.landed || S.auto || S.rise) return; if (offer) { offerShow -= dt; if (offerShow <= 0) { hideOffer(); offerT = pause(); } } else { offerT -= dt; if (offerT <= 0) showOffer(); } return; }
   // Gates that turn out to stand inside a rock tower move above it.
   if (mis.gates) for (let i = mis.n; i < mis.total && i < mis.n + 4; i++) { const q = mis.gates[i]; if (!q.checked && Math.hypot(q.x - S.x, q.z - S.z) < 1800) { q.checked = true; const h = L.rockTop(q.x, q.z); if (h) { q.y = Math.max(q.y, T.ground(q.x, q.z) + h + 50); if (i === mis.n) mis.ty = q.y; } } }
   if (mis.wx && !S.landed && !S.auto && !S.rise) { const k = Y.gust(mis) * dt * (B.perk(state.eco, 'scout', 2) ? .33 : 1); S.x += mis.wx * k; S.z += mis.wz * k; }
@@ -732,7 +734,7 @@ function misEvent(ev) {
   else endMission();
 }
 function endMission() {
-  const m = mis, q = Y.reward(state.mis, m, B.KINDS, B.missionPay(state.eco)); clearMission(); offerList = []; offerT = 18; const lines = [];
+  const m = mis, q = Y.reward(state.mis, m, B.KINDS, B.missionPay(state.eco)); clearMission(); offerList = []; offerT = pause(); const lines = [];
   if (m.stars) { state.eco.stock[q.kind] += q.n; gain(q.kind, q.n); A.play('find', .9, m.stars > 2 ? 1.1 : 1); } else A.play('servo', .7, .5);
   if (m.type === 'race') lines.push(m.score >= 0 ? 'Voitit ' + m.score.toFixed(1).replace('.', ',') + ' sekunnilla.' : m.stars ? 'Kilpailija ehti ' + (-m.score).toFixed(1).replace('.', ',') + ' s ennen sinua.' : ''); if (m.type === 'trail') lines.push('Valoja ' + m.ok + '/' + m.total + '.'); if (m.type === 'photo') lines.push('Kuvia ' + m.ok + '/' + m.total + (m.stars ? ', aika ' + Y.clock(m.t) : '') + '.'); if (m.type === 'low' && m.stars) lines.push('Tutkan näkyvissä ' + Math.round(m.seen) + ' s.'); if ((m.type === 'chase' || m.type === 'search') && m.stars) lines.push('Aika ' + Y.clock(m.t) + '.'); if (m.dents) lines.push('Kolhuja ' + m.dents + '.'); if (m.stars && m.mod) lines.push(Y.MODS[m.mod].name + ': palkkio ×' + String(m.mul).replace('.', ',') + '.');
   if (m.type === 'gates' && m.stars) { lines.push('Aika ' + Y.clock(m.score) + (m.stars < 3 ? ', kolme tähteä ' + Y.clock(m.gold) : '')); } if (m.type === 'catch') lines.push('Kapseleita ' + m.ok + '/' + m.total); if (m.type === 'drop') lines.push('Pisteet ' + m.ok + '/' + m.total * 3); if (m.type === 'whale' && m.stars) lines.push('Aika ' + Y.clock(m.t) + (m.hits ? ', osumia ' + m.hits : ', ei yhtään osumaa') + '.');
