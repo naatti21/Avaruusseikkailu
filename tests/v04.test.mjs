@@ -145,7 +145,7 @@ test('save: bases survive, old saves get defaults, broken values are bounded', (
   const r = G.restore(G.save(s, 777)); assert.deepEqual(r.eco.sites['0:0'], s.eco.sites['0:0']); assert.equal(r.eco.stock.metalli, 30); assert.equal(r.eco.at, 777); assert.equal(r.site, '0:0');
   const old = G.restore(JSON.stringify({schema: 1, found: ['ice'], feats: ['land'], pos: {x: 1, y: 2, z: 3}})); assert.deepEqual(old.found, ['ice']); assert.equal(old.planet, 0); assert.deepEqual(old.eco.stock, B.fresh().stock);
   const bad = G.restore(JSON.stringify({schema: 1, planet: 1, eco: {stock: {metalli: -5, vesi: 'x'}, up: {scan: 99}, sites: {'0:0': {mine: 9, s: 1e9}, '0:1': {radar: 1}, '9:9': {mine: 1}}}}));
-  assert.equal(bad.planet, 0, 'planet 1 not reachable'); assert.equal(bad.eco.stock.metalli, 0); assert.equal(bad.eco.up.scan, 3); assert.equal(bad.eco.sites['0:0'].mine, 3); assert.equal(bad.eco.sites['0:0'].s, 450); assert.equal(bad.eco.sites['0:1'].radar, 0); assert.ok(!bad.eco.sites['9:9']);
+  assert.equal(bad.planet, 0, 'planet 1 not reachable'); assert.equal(bad.eco.stock.metalli, 0); assert.equal(bad.eco.up.scan, 5); assert.equal(bad.eco.sites['0:0'].mine, 5); assert.equal(bad.eco.sites['0:0'].s, 1800); assert.equal(bad.eco.sites['0:1'].radar, 0); assert.ok(!bad.eco.sites['9:9']);
 });
 test('sound buffers: finite, no clipping, no direct offset, loops close without a click', () => {
   const sr = 8000; for (const k in RENDER) { const d = RENDER[k](sr); let sum = 0, pk = 0; for (const v of d) { assert.ok(Number.isFinite(v), k); sum += v; pk = Math.max(pk, Math.abs(v)); } assert.ok(pk > .3 && pk <= 1, k + ' peak ' + pk); assert.ok(Math.abs(sum / d.length) < .02, k + ' offset'); }
@@ -181,7 +181,7 @@ test('rocket sound: loud, dense and broken up by pressure fronts', () => {
 });
 
 const env = {sample: (x, z) => T.sample(x, z), ground: T.ground, free: () => true, bases: [{x: 1433, z: 8556}]};
-const offerOf = (p, type, e = env) => { for (let s = 1; s < 30; s++) { p.seed = s; const o = Y.offers(p, e, 1433, 9000, s).find(q => q.type === type); if (o) return o; } };
+const offerOf = (p, type, e = env) => { for (let s = 1; s < 30; s++) { p.seed = s; const o = Y.offers(p, e, 1433, 9000, s).find(q => q.type === type); if (o) return {...o, mod: ''}; } };
 test('take-off rises straight up to the given height', () => {
   const o = craft(5, 100, 7, .4, 0); let t = 0; while (t < 20 && !F.riseStep(o, 250, 0, 1 / 60)) t += 1 / 60; assert.ok(t < 8 && o.y >= 250 && o.x === 5 && o.z === 7 && Math.abs(o.yaw - .4) < 1e-6);
 });
@@ -247,7 +247,7 @@ import {join} from 'node:path';
 const loadThree = () => { const d = mkdtempSync(join(tmpdir(), 'three-')), f = join(d, 'three.cjs'); copyFileSync(new URL('../v04/vendor/three.min.js', import.meta.url), f); const m = createRequire(import.meta.url)(f); rmSync(d, {recursive: true}); return m; };
 test('bases and deposits: every model builds with sane geometry, stays within budget and reuses cached parts', async () => {
   const THREE = loadThree(), P = await import('../v04/props.mjs'), v = x => ({value: x}); P.init(THREE, {uSun: v(new THREE.Vector3(.5, .6, .5)), uDay: v(.4), uTime: v(0)});
-  for (const kind of ['metalli', 'vesi', 'kide', 'energia']) for (const name in P.MODULE) for (const level of name === 'mine' ? [1, 2, 3] : [1]) {
+  for (const kind of ['metalli', 'vesi', 'kide', 'energia']) for (const name in P.MODULE) for (const level of name === 'mine' ? [1, 3, 5] : ['radar', 'lab', 'pad'].includes(name) && kind === 'vesi' ? [1, 2, 3] : [1]) {
     const m = P.MODULE[name]({level, kind, glowT: null, slope: [0, 0], H: () => 0}); let tris = 0;
     m.g.traverse(o => { if (!o.geometry) return; const p = o.geometry.attributes.position; assert.ok(p.array.every(Number.isFinite), name + ' has bad positions'); if (o.isMesh) tris += (o.geometry.index || p).count / 3; }); assert.ok(tris > 100 && tris < 60000, `${name} ${tris}`);
     if (m.tick) for (const t of [0, 7.3, 999]) { m.tick(t); m.g.traverse(o => assert.ok(Number.isFinite(o.position.x + o.position.y + o.rotation.y), name + ' moves to a bad place')); }
@@ -261,4 +261,50 @@ test('animals: a herd grazes together, runs from a low ship, and rays come to fl
   for (let i = 0; i < herd.n; i++) assert.ok(Math.abs(herd.y[i] - T.ground(herd.x[i], herd.z[i])) < .01 && herd.y[i] > 0);
   S.x = herd.cx; S.z = herd.cz; S.y = herd.y[0] + 40; const x0 = [...herd.x], z0 = [...herd.z]; step(150); const ran = x0.map((x, i) => Math.hypot(herd.x[i] - x, herd.z[i] - z0[i])); assert.ok(ran.filter(d => d > 25).length > herd.n / 2, ran.map(Math.round).join());
   C.setPlanet(0); S.y = 700; S.speed = 200; step(900, true); assert.ok(Math.hypot(rays.x[0] - S.x, rays.z[0] - S.z) < 260 && Math.abs(rays.y[0] - S.y) < 60, 'rays fly along');
+});
+
+// ---------- Random missions ----------
+// A plain pilot: turns towards the marker at a limited rate and flies at one speed.
+const fly = (m, S, speed, secs, hook) => { const evs = {}; for (let t = 0; t < secs && !m.over; t += 1 / 30) { const px = S.x, py = S.y, pz = S.z, dx = m.tx - S.x, dz = m.tz - S.z; let e = Math.atan2(-dx, -dz) - S.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); S.yaw += Math.max(-1.1 / 30, Math.min(1.1 / 30, e)); S.x -= Math.sin(S.yaw) * speed / 30; S.z -= Math.cos(S.yaw) * speed / 30; const want = m.type === 'low' || m.type === 'photo' ? T.ground(S.x, S.z) + 90 : m.ty; S.y = Math.max(T.ground(S.x, S.z) + 20, S.y + Math.max(-speed / 45, Math.min(speed / 45, want - S.y))); if (hook) hook(m, S); const ev = Y.step(m, S, px, py, pz, T.ground, 1 / 30); if (ev) evs[ev] = (evs[ev] || 0) + 1; } return evs; };
+const begin = (type, seed, over = {}) => { const p = {...Y.fresh(), seed}, S = {...craft(1433, 600, 9000, 0, 0), landed: false}; for (let s = seed; s < seed + 60; s++) { p.seed = s; const o = Y.offers(p, env, S.x, S.z, s).find(q => q.type === type); if (o) return {S, m: Y.start({...o, mod: '', ...over}, p, env, S), o}; } };
+test('missions: the kinds do not repeat, and two pilots get different evenings', () => {
+  const p = Y.fresh(), seen = new Set(), names = new Set(); let prev = '';
+  for (let i = 0; i < 40; i++) { const l = Y.offers(p, env, 1433, 9000, i); assert.equal(l.length, 3); for (const o of l) { assert.ok(!p.last.includes(o.type), 'flown lately'); names.add(o.name + o.mod + o.brief); } assert.notEqual(l[0].type, prev); prev = l[0].type; seen.add(prev); Y.remember(p, prev); }
+  assert.ok(seen.size >= 11, [...seen].join()); assert.ok(names.size > 90, `${names.size} different offers`); assert.equal(Y.ORDER.length, 12); for (const t of Y.ORDER) assert.ok(Y.TYPES[t].what.length > 20);
+  const a = Y.fresh(), b = Y.fresh(); Y.shuffle(a, .11); Y.shuffle(b, .77); assert.notDeepEqual(Y.offers(a, env, 1433, 9000, 0), Y.offers(b, env, 1433, 9000, 0));
+  assert.deepEqual(Y.unpack({last: ['race', 'x', 'low', 5]}).last, ['race', 'low']);
+});
+test('missions: every new kind can be flown to the end, and doing nothing fails', () => {
+  const speed = {race: 520, chase: 480, trail: 380, search: 420, low: 330, photo: 380}; const got = {};
+  for (const type of Object.keys(speed)) { got[type] = []; for (const seed of [3, 200, 900, 4000]) {
+    const {S, m} = begin(type, seed), hook = type === 'search' ? null : null; fly(m, S, speed[type], 400, hook); assert.ok(m.over, type + ' never ends'); got[type].push(m.stars);
+    const idle = begin(type, seed), T0 = {...idle.S}; for (let t = 0; t < 400 && !idle.m.over; t += .1) Y.step(idle.m, T0, T0.x, T0.y, T0.z, T.ground, .1); assert.ok(!idle.m.over || idle.m.stars === 0, type + ' won by standing still'); } }
+  for (const t in got) assert.ok(got[t].filter(s => s > 0).length >= 3, JSON.stringify(got)); if (process.env.SHOW) console.log(JSON.stringify(got));
+});
+test('missions: moving gates, fragile cargo and the low flight alarm', () => {
+  const a = begin('gates', 5, {mod: 'moving'}), g = a.m.gates[0], x0 = g.x, z0 = g.z; let far = 0; for (let i = 0; i < 300; i++) { Y.step(a.m, a.S, a.S.x, a.S.y, a.S.z, T.ground, 1 / 30); far = Math.max(far, Math.hypot(g.x - g.bx, g.z - g.bz)); } assert.ok(far > 50 && far < 80 && (g.x !== x0 || g.z !== z0));
+  const c = begin('courier', 9); assert.equal(Y.knock(c.m), '', 'nothing on board yet'); c.S.landed = true; c.S.x = c.m.site.x; c.S.z = c.m.site.z; for (let i = 0; i < 90 && !c.m.phase; i++) Y.step(c.m, c.S, 0, 0, 0, T.ground, 1 / 30); assert.equal(c.m.phase, 1); assert.ok(Math.hypot(c.m.base.x - c.m.site.x, c.m.base.z - c.m.site.z) > 300);
+  assert.equal(Y.knock(c.m), 'dent'); c.S.x = c.m.base.x; c.S.z = c.m.base.z; assert.equal(Y.step(c.m, c.S, 0, 0, 0, T.ground, 1 / 30), 'done'); assert.equal(c.m.stars, 2);
+  const l = begin('low', 7), s = l.m.spots[0]; Object.assign(l.S, {x: s.x + 600, z: s.z, y: T.ground(s.x + 600, s.z) + 700}); let ev = '', t = 0; while (!l.m.over && t < 20) { ev = Y.step(l.m, l.S, 0, 0, 0, T.ground, .1) || ev; t += .1; } assert.equal(ev, 'fail'); assert.ok(t < 4);
+  const w = begin('photo', 7, {mod: 'wind'}).m; assert.ok(Math.hypot(w.wx, w.wz) > 25 && w.mul > 1); for (let i = 0; i < 90; i++) { w.clock = i; assert.ok(Y.gust(w) > .3 && Y.gust(w) < 1.7); }
+});
+
+// ---------- Growth after the first planet ----------
+const grown = (over = {}) => { const e = B.fresh(); for (const k of B.KINDS) e.stock[k] = 1e5; e.sites['0:0'] = {mine: 3, radar: 1, lab: 1, pad: 1, mast: 1, focus: '', s: 0, ...over}; return e; };
+test('growth: new levels, specialities and ship branches open only after the first signal mast', () => {
+  const e = grown({mast: 0}); assert.ok(!B.advanced(e)); assert.match(B.blocked(e, '0:0', 'mine'), /signaalimaston/); assert.match(B.blockedFocus(e, '0:0', 'refinery'), /signaalimaston/); assert.match(B.blockedPerk(e, 'fast', 1), /signaalimaston/); assert.ok(!B.setFocus(e, '0:0', 'refinery') && !B.buyPerk(e, 'fast', 1) && !B.build(e, '0:0', 'mine'));
+  const a = grown(); assert.ok(B.build(a, '0:0', 'mine') && B.build(a, '0:0', 'mine')); assert.equal(a.sites['0:0'].mine, 5); assert.equal(B.blocked(a, '0:0', 'mine'), 'Valmis'); assert.match(B.blockedPerk(a, 'fast', 1), /tason 2/); a.up.engine = 3; assert.match(B.blockedUp(a, 'engine'), /tason 2/);
+  assert.ok(B.build(a, '0:0', 'lab')); assert.ok(B.upgrade(a, 'engine')); assert.ok(!B.upgrade(a, 'engine')); assert.match(B.blockedPerk(a, 'fast', 2), /askel/); assert.ok(B.buyPerk(a, 'fast', 1) && B.buyPerk(a, 'fast', 2) && !B.buyPerk(a, 'fast', 3)); assert.ok(B.build(a, '0:0', 'lab') && B.buyPerk(a, 'fast', 3)); assert.ok(B.engine(a) > B.upVal(a, 'engine'));
+  assert.ok(!B.buyPerk(a, 'haul', 3)); B.buyPerk(a, 'haul', 1); B.buyPerk(a, 'haul', 2); assert.ok(B.buyPerk(a, 'haul', 3)); assert.equal(a.master, 'haul'); assert.ok(!B.perk(a, 'fast', 3) && B.perk(a, 'fast', 2), 'one mastery at a time, earlier steps stay');
+});
+test('growth: each speciality does what it says', () => {
+  const e = grown(), q = e.sites['0:0'], r0 = B.rate(e, q), c0 = B.upCost(e, 'crane'); assert.ok(B.setFocus(e, '0:0', 'refinery') && !B.setFocus(e, '0:0', 'refinery')); assert.ok(Math.abs(B.rate(e, q) / r0 - 1.6) < 1e-9); const s0 = e.stock.metalli; B.tick(e, 60, new Set(['0:0'])); assert.ok(Math.abs(e.stock.metalli - s0 - B.rate(e, q)) < 1e-6);
+  assert.ok(!B.trade(e, 'metalli', 'kide')); B.setFocus(e, '0:0', 'market'); const m = e.stock.metalli, k = e.stock.kide; assert.ok(B.trade(e, 'metalli', 'kide') && !B.trade(e, 'kide', 'kide')); assert.equal(e.stock.metalli, m - 100); assert.equal(e.stock.kide, k + 60); e.stock.vesi = 99; assert.ok(!B.trade(e, 'vesi', 'kide')); e.stock.vesi = 1e5;
+  B.setFocus(e, '0:0', 'hangar'); assert.equal(B.upCost(e, 'crane').metalli, Math.round(c0.metalli * .75)); const p0 = B.missionPay(e); B.setFocus(e, '0:0', 'school'); assert.ok(B.missionPay(e) > p0);
+  const near = [{id: '0:0', x: 0, z: 0}, {id: '0:1', x: 40000, z: 0}]; e.sites['0:1'] = {mine: 1, radar: 0, lab: 0, pad: 0, mast: 0, focus: '', s: 0}; assert.ok(!B.links(e, [near]).has('0:1')); B.build(e, '0:0', 'pad'); assert.ok(B.links(e, [near]).has('0:1'));
+});
+test('growth: saves keep it, old saves load, broken values are dropped', () => {
+  const e = grown({focus: 'hangar', lab: 3}); B.buyPerk(e, 'scout', 1); B.buyPerk(e, 'scout', 2); B.buyPerk(e, 'scout', 3); const b = B.unpack(JSON.parse(JSON.stringify(B.pack(e, 5)))); assert.deepEqual(b.perks, e.perks); assert.equal(b.master, 'scout'); assert.equal(b.sites['0:0'].focus, 'hangar');
+  const old = B.unpack({stock: {metalli: 5}, up: {engine: 3}, sites: {'0:0': {mine: 2, s: 9}}}); assert.deepEqual(old.perks, {fast: 0, haul: 0, scout: 0}); assert.equal(old.sites['0:0'].focus, ''); assert.equal(old.up.engine, 3);
+  const bad = B.unpack({perks: {fast: 99, haul: 'x'}, master: 'haul', sites: {'0:0': {mine: 1, focus: 'toString'}, '0:1': {mine: 0, focus: 'school'}}}); assert.equal(bad.perks.fast, 2); assert.equal(bad.master, ''); assert.equal(bad.sites['0:0'].focus, ''); assert.equal(bad.sites['0:1'].focus, '');
 });

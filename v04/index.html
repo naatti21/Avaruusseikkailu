@@ -16,7 +16,8 @@
   <div class="tb"><button id="logb" type="button">Kartta</button><button id="snd" type="button" aria-label="Äänet">Ääni</button></div>
 </div>
 <div id="res" aria-label="Varasto"></div><div id="goal"></div><div id="mis" hidden><b id="misT"></b><span id="misP"></span><button id="misX" type="button">Lopeta</button></div>
-<div id="offer" hidden><div><b id="ofT"></b><p id="ofP"></p></div><div class="ofr"><span id="ofI"></span><button id="ofN" type="button">Ohita</button><button id="ofY" class="main" type="button">Ota</button></div></div>
+<div id="flash"></div>
+<div id="offer" hidden><div><b id="ofT"></b><p id="ofP"></p><p id="ofM" class="modl"></p></div><div class="ofr"><span id="ofI"></span><button id="ofN" type="button">Ohita</button><button id="ofY" class="main" type="button">Ota</button></div></div>
 <div id="result" role="status" hidden><div id="rsS"></div><b id="rsT"></b><p id="rsP"></p></div><div id="gain" aria-live="polite"></div>
 <div id="mark" hidden><div id="ring"></div><div id="mtxt"></div></div>
 <div id="warn" hidden>NOUSE</div>
@@ -43,7 +44,7 @@
 
 <div id="msg"><div class="kicker">Avaruusseikkailu 0.4 · Tukikohdat</div><h1>Ilmatar</h1>
   <p>Lennä kiertoradalta pinnalle, skannaa raaka-aineet ja rakenna tukikohtia. Kaivokset louhivat, lennokit kuljettavat ja laboratorio parantaa alusta. Signaalimasto avaa reitin seuraavaan maailmaan.</p>
-  <p>Matkalla tulee tehtäviä: pelastuksia, porttiratoja, putoavia kapseleita, tarkkuuspudotuksia ja taivasvalas. Tähdillä nouset arvossa.</p>
+  <p>Matkalla tulee tehtäviä: kilpailuja, pelastuksia, porttiratoja, takaa-ajoja, etsintöjä ja paljon muuta. Tähdillä nouset arvossa.</p>
   <p>Kadonneen Kuura-retkikunnan jäljet ovat yhä planeetalla. Niistä löytyy myös maston piirustukset. Taisteluja ei ole, eikä törmäys tuhoa alusta.</p>
   <p class="small">Vasen peukalo ohjaa ja oikea liukusäädin on kaasu. Laskeudu-nappi vie aluksen itse esiintymälle. Tietokoneella: nuolet tai WASD, R/F kaasu, välilyönti teho, Q skannaus, E toiminto, L kartta.</p>
   <button id="go" type="button">Aloita</button><div id="load">Ladataan…</div></div>

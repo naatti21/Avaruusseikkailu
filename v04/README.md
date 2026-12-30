@@ -10,12 +10,12 @@ find the tower → signal mast + heat shield → Louhi. Production goes on for u
 Digging by hand while landed on an unbuilt deposit means the player can never run out of options. Meteors give a short-lived bonus.
 
 - `terrain.mjs`: height function written twice, in JS (collision, placing objects) and in GLSL (drawing). Keep the two in step. `PLANETS` holds each planet's biome centres and noise offset; `setPlanet()` switches both twins (GLSL via the `UNI` uniforms).
-- `bases.mjs`: pure rules: deposits, prices, production, drones, upgrades, objectives, packing the save. All balance numbers are here.
+- `bases.mjs`: pure rules: deposits, prices, production, drones, upgrades, objectives, packing the save. After the first signal mast: higher levels, one speciality per base (`FOCUS`) and three ship branches with one active mastery (`PERKS`). All balance numbers are here.
 - `game.mjs`: pure rules: landmarks, scanning, feats, speed limits, save (`avaruus-v04`, old saves load with default bases).
 - `sky.mjs`: shared shader code (sky, haze, light, tone mapping) and the colours of each planet (`LOOK`).
 - `life.mjs`: trees, crystals, stones, grass, drifting bells and glider flocks, instanced on wrapped grids around the camera.
 - `models.mjs`: the ship and base buildings, merged to one solid and one glowing mesh each.
-- `missions.mjs`: the five short missions (gates, falling capsules, rescue, precision drop, sky whale), stars, ranks, crew and paints. Pure rules; the view is in `app.mjs`.
+- `missions.mjs`: twelve kinds of short missions, drawn by lot with a course shape, places, goals and an extra condition (`MODS`). A kind does not return before four others. Stars, ranks, crew and paints. Pure rules; the view is in `app.mjs`.
 - `props.mjs`: bases and deposits. A modelling kit (bevelled boxes, lattices, tanks, houses, cut rocks, crystals), one shader for all materials, baked contact shading, shadows pressed onto the ground with the stencil, and a cache of finished models. `stats()` lists the triangle counts.
 - `fauna.mjs`: animals. Bells and birds move in the shader; the grazing herd and the sky rays are steered in `update()`. All of them notice the ship (`uShip`).
 - `look.mjs`: the detail texture painted by code (grass, rock, gravel, clouds) and the passes after drawing: bloom, sun shafts, colour grade, speed blur. `?fx=0` turns the passes off, and `adapt()` drops them when the phone is slow.
