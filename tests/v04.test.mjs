@@ -238,3 +238,27 @@ test('detail texture: every channel is centred, has contrast and repeats without
     assert.ok(seam < inner * 1.6 + S, `channel ${k} seam ${seam} inner ${inner}`);
   }
 });
+
+// ---------- Bases, deposits and animals: built without a browser ----------
+import {createRequire} from 'node:module';
+import {copyFileSync, mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const loadThree = () => { const d = mkdtempSync(join(tmpdir(), 'three-')), f = join(d, 'three.cjs'); copyFileSync(new URL('../v04/vendor/three.min.js', import.meta.url), f); const m = createRequire(import.meta.url)(f); rmSync(d, {recursive: true}); return m; };
+test('bases and deposits: every model builds with sane geometry, stays within budget and reuses cached parts', async () => {
+  const THREE = loadThree(), P = await import('../v04/props.mjs'), v = x => ({value: x}); P.init(THREE, {uSun: v(new THREE.Vector3(.5, .6, .5)), uDay: v(.4), uTime: v(0)});
+  for (const kind of ['metalli', 'vesi', 'kide', 'energia']) for (const name in P.MODULE) for (const level of name === 'mine' ? [1, 2, 3] : [1]) {
+    const m = P.MODULE[name]({level, kind, glowT: null, slope: [0, 0], H: () => 0}); let tris = 0;
+    m.g.traverse(o => { if (!o.geometry) return; const p = o.geometry.attributes.position; assert.ok(p.array.every(Number.isFinite), name + ' has bad positions'); if (o.isMesh) tris += (o.geometry.index || p).count / 3; }); assert.ok(tris > 100 && tris < 60000, `${name} ${tris}`);
+    if (m.tick) for (const t of [0, 7.3, 999]) { m.tick(t); m.g.traverse(o => assert.ok(Number.isFinite(o.position.x + o.position.y + o.rotation.y), name + ' moves to a bad place')); }
+  }
+  const n = P.stats().length; P.MODULE.lab({level: 1, kind: 'kide', glowT: null, H: () => 0}); assert.equal(P.stats().length, n);
+});
+test('animals: a herd grazes together, runs from a low ship, and rays come to fly beside a calm one', async () => {
+  const THREE = loadThree(), C = await import('../v04/fauna.mjs'), v = x => ({value: x}); C.create(THREE, {uSun: v(new THREE.Vector3(.5, .6, .5)), uDay: v(1)}, new THREE.Scene(), false); C.setPlanet(0);
+  const S = {x: 1433, y: 5000, z: 9500, yaw: .6, speed: 0, landed: false}, solid = () => false, {herd, rays} = C.animals(), step = (n, sx) => { for (let i = 0; i < n; i++) { if (sx) { S.x -= Math.sin(S.yaw) * S.speed / 30; S.z -= Math.cos(S.yaw) * S.speed / 30; } C.update(S, S.x, S.z, 300, 1 / 30, solid); } };
+  step(900); assert.ok(herd.on); const spread = Math.max(...[...herd.x].map((x, i) => Math.hypot(x - herd.cx, herd.z[i] - herd.cz))); assert.ok(spread < 140, `${spread}`);
+  for (let i = 0; i < herd.n; i++) assert.ok(Math.abs(herd.y[i] - T.ground(herd.x[i], herd.z[i])) < .01 && herd.y[i] > 0);
+  S.x = herd.cx; S.z = herd.cz; S.y = herd.y[0] + 40; const x0 = [...herd.x], z0 = [...herd.z]; step(150); const ran = x0.map((x, i) => Math.hypot(herd.x[i] - x, herd.z[i] - z0[i])); assert.ok(ran.filter(d => d > 25).length > herd.n / 2, ran.map(Math.round).join());
+  C.setPlanet(0); S.y = 700; S.speed = 200; step(900, true); assert.ok(Math.hypot(rays.x[0] - S.x, rays.z[0] - S.z) < 260 && Math.abs(rays.y[0] - S.y) < 60, 'rays fly along');
+});

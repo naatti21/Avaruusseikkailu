@@ -11,6 +11,8 @@ import * as A from './audio.mjs';
 import * as F from './flight.mjs';
 import * as Y from './missions.mjs';
 import * as X from './look.mjs';
+import * as P from './props.mjs';
+import * as C from './fauna.mjs';
 const SKY = K.SKY;
 const THREE = window.THREE;
 const $ = id => document.getElementById(id);
@@ -27,7 +29,7 @@ const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(64, 1, 1, 2.5e6);
 scene.add(cam);
 const SUN = new THREE.Vector3(.55, .30, -.78).normalize();
-const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}, uDay: {value: 1}, uBase: {value: new THREE.Vector4(0, 0, 0, 0)}, uPulse: {value: new THREE.Vector4(0, 0, 0, 0)}, uLand: {value: new THREE.Vector3(0, 0, 0)}, uDet: {value: X.detailTexture(THREE, LOW ? 2 : 8)}, uOrg: {value: new THREE.Vector2()}, uRock: {value: Array.from({length: 6}, () => new THREE.Vector4(0, 0, 0, 0))}, ...T.UNI, ...K.LU};
+const U = {uCam: {value: new THREE.Vector2()}, uCamY: {value: 0}, uSun: {value: SUN}, uTime: {value: 0}, uDay: {value: 1}, uShip: {value: new THREE.Vector3()}, uBase: {value: new THREE.Vector4(0, 0, 0, 0)}, uPulse: {value: new THREE.Vector4(0, 0, 0, 0)}, uLand: {value: new THREE.Vector3(0, 0, 0)}, uDet: {value: X.detailTexture(THREE, LOW ? 2 : 8)}, uOrg: {value: new THREE.Vector2()}, uRock: {value: Array.from({length: 6}, () => new THREE.Vector4(0, 0, 0, 0))}, ...T.UNI, ...K.LU};
 
 // ---------- Sky ----------
 const skyMat = new THREE.ShaderMaterial({uniforms: U, depthWrite: false, depthTest: false, side: THREE.BackSide,
@@ -240,7 +242,7 @@ let baseMats, envMap;
   U.uCamY.value = 1500;
   const rt = new THREE.WebGLCubeRenderTarget(64); const cc = new THREE.CubeCamera(1, 3e6, rt); cc.update(renderer, envScene);
   const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromCubemap(rt.texture).texture;
-  baseMats = M.init(THREE, env); pm.dispose(); envMap = env;
+  baseMats = M.init(THREE, env); P.init(THREE, U); pm.dispose(); envMap = env;
 }
 const shipM = M.ship(envMap, U); ship.add(shipM); const hullM = shipM.userData.mats[0];
 // Vapour trails from the wingtips: two ribbons through the last positions, rebuilt in place every frame.
@@ -531,19 +533,19 @@ let landCols = 0;
 function siteColliders() {
   colliders.length = landCols;
   for (const s of siteList) { const q = B.at(state.eco, s.id); if (!B.isBase(q)) continue;
-    for (const m in RAD) if (q[m] && RAD[m][0]) { const x = s.x + M.SPOT[m][0], z = s.z + M.SPOT[m][1], g = T.ground(x, z); colliders.push({k: 'cyl', x, z, r: RAD[m][0], y0: g - 20, y1: g + RAD[m][1]}); } }
+    for (const m in RAD) if (q[m] && RAD[m][0]) { const x = s.x + P.SPOT[m][0], z = s.z + P.SPOT[m][1], g = T.ground(x, z); colliders.push({k: 'cyl', x, z, r: RAD[m][0], y0: g - 20, y1: g + RAD[m][1]}); } }
 }
 // (Re)builds the model of one site; `fresh` is a module that should rise into place.
 function buildSite(s, fresh) {
   dropProps(p => p.site !== s.id); siteProps.delete(s.id);
   const q = B.at(state.eco, s.id); if (!q) return;
-  const g = place(s.x, s.z, s.h, 14000), P = props[props.length - 1]; P.site = s.id; const ticks = [];
-  const put = (name, lvl) => { const m = M.MODULE[name](lvl, s.kind, glowT), [dx, dz] = M.SPOT[name] || [0, 0]; m.g.position.set(dx, T.ground(s.x + dx, s.z + dz) - s.h, dz); g.add(m.g); if (m.tick) ticks.push(m.tick); if (name === fresh) { grow.push({o: m.g, y: m.g.position.y, t: 0}); m.g.scale.y = .01; } return m.g; };
-  if (B.isBase(q)) { for (const m of ['mine', 'radar', 'lab', 'pad', 'mast']) if (q[m]) put(m, q[m]); put('plate'); }
+  const g = place(s.x, s.z, s.h, 14000), pr0 = props[props.length - 1]; pr0.site = s.id; const ticks = [];
+  const put = (name, lvl) => { const [dx, dz] = P.SPOT[name] || [0, 0], H = (x, z) => T.ground(s.x + dx + x, s.z + dz + z), m = P.MODULE[name]({level: lvl, kind: s.kind, glowT, slope: [(H(22, 0) - H(-22, 0)) / 44, (H(0, 22) - H(0, -22)) / 44], H: (x, z) => H(x, z) - H(0, 0)}); m.g.position.set(dx, T.ground(s.x + dx, s.z + dz) - s.h, dz); g.add(m.g); if (m.tick) ticks.push(m.tick); if (name === fresh) { grow.push({o: m.g, y: m.g.position.y, t: 0}); m.g.scale.y = .01; } return m.g; };
+  if (B.isBase(q)) { for (const m of ['mine', 'radar', 'lab', 'pad', 'mast']) if (q[m]) put(m, q[m]); put('plate'); put('yard'); }
   else put('ore');
   // A thin column of light marks the place from afar.
   const col = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 900, 6, 1, true), new THREE.MeshBasicMaterial({color: kcol(s.kind), transparent: true, opacity: .3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false})); col.position.set(0, 450, 0); col.visible = !B.isBase(q); g.add(col);
-  siteProps.set(s.id, {p: P, ticks, col});
+  siteProps.set(s.id, {p: pr0, ticks, col});
 }
 function basesStep(dt) {
   for (let i = grow.length - 1; i >= 0; i--) { const a = grow[i]; a.t = Math.min(1, a.t + dt / 3.2); const k = 1 - (1 - a.t) ** 3; a.o.scale.y = Math.max(.01, k); if (a.t >= 1) grow.splice(i, 1); }
@@ -572,11 +574,14 @@ function scan() {
 }
 $('scan').addEventListener('click', scan);
 
+// Where animals may not stand: inside a base, a deposit or a landmark.
+const wild = (x, z) => { for (let i = 0; i < siteList.length; i++) { const dx = siteList[i].x - x, dz = siteList[i].z - z; if (dx * dx + dz * dz < 14400) return true; } for (let i = 0; i < colliders.length; i++) { const c = colliders[i], dx = c.x - x, dz = c.z - z, r = (c.r || 0) + (c.R || 0) + 12; if (dx * dx + dz * dz < r * r) return true; } return false; };
+
 // Autopilot: brings the ship to the landing plate of a site, or to a level spot ahead. A thumb resting on the
 // stick does not cancel it; pushing the stick all the way for a moment does.
 const groundR = (x, z) => { const g = T.ground(x, z); let h = g + L.rockTop(x, z); for (let i = 0; i < colliders.length; i++) { const c = colliders[i]; if (c.k !== 'cyl') continue; const dx = c.x - x, dz = c.z - z, w = c.r + 16; if (dx * dx + dz * dz < w * w && c.y1 + 8 > h) h = c.y1 + 8; } return h; };
 function autoTo(x, z, floor, yaw, pad) { S.auto = {x, z, floor, yaw, pad, vx: S.f[0] * S.speed, vy: S.f[1] * S.speed, vz: S.f[2] * S.speed}; S.landed = false; S.rise = 0; S.boost = false; S.grab = 0; S.loop = 0; A.play('servo', .5); }
-function autoland() { const s = S.near; if (!s) return; const base = B.isBase(B.at(state.eco, s.id)); autoTo(s.x + M.SPOT.plate[0], s.z + M.SPOT.plate[1], base ? 2.75 : 2.1, 0, base); }
+function autoland() { const s = S.near; if (!s) return; const base = B.isBase(B.at(state.eco, s.id)); autoTo(s.x + P.SPOT.plate[0], s.z + P.SPOT.plate[1], base ? 2.75 : 2.1, 0, base); }
 // Level, dry, lava-free ground nearest to where the ship is heading.
 function landHere() {
   const d0 = Math.min(1100, 90 + S.speed * 2.1), x0 = S.x - Math.sin(S.yaw) * d0, z0 = S.z - Math.cos(S.yaw) * d0; let best = null, bs = 1e9;
@@ -777,7 +782,7 @@ function doBuild(s, m) {
   if (!B.build(state.eco, s.id, m, ctx())) return; linked = B.links(state.eco, lists); buildSite(s, m); siteColliders(); goalDirty();
   if (state.site === s.id) state = {...state, site: null};
   // The plate now stands under a ship that landed on bare ground.
-  if (Math.hypot(S.x - s.x - M.SPOT.plate[0], S.z - s.z - M.SPOT.plate[1]) < 9) S.pad = true;
+  if (Math.hypot(S.x - s.x - P.SPOT.plate[0], S.z - s.z - P.SPOT.plate[1]) < 9) S.pad = true;
   for (let i = 0; i < 5; i++) A.play('clang', .55 - i * .05, .8 + ((i * 7) % 5) * .13, i * .55 + .1); A.play('servo', .5, .7); S.shake = .3;
   if (m === 'radar') { const f = revealAt(s.x, s.z, B.RADAR_RANGE); note('Tutka paljasti ' + f.length + ' uutta esiintymää.', 4); }
   else if (m === 'mast') { const far = state.planet; setTimeout(() => showCard(far ? 'Vastaus taivaalta' : 'Reitti Louhelle', far ? G.FINALE2 : 'Masto lukittuu tornin signaaliin. Louhen kaasukehä on kuuma, joten alus tarvitsee lämpökilven. Matka alkaa Kartta-näkymästä.'), 3600); }
@@ -979,7 +984,7 @@ function sunStep(dt) {
   SUN.set(-Math.sin(az), 0, -Math.cos(az)).multiplyScalar(Math.sqrt(1 - Math.min(.8, y * y))); SUN.y = y; SUN.normalize();
   const k = Math.min(1, Math.max(0, (SUN.y + .16) / .34)), day = k * k * (3 - 2 * k), dusk = Math.min(1, Math.max(0, SUN.y / .35)); U.uDay.value = day;
   sunL.position.copy(SUN).multiplyScalar(100); sunL.intensity = 1.5 * Math.min(1, Math.max(0, (SUN.y + .05) / .15)); sunL.color.setRGB(1, .55 + .4 * dusk, .28 + .55 * dusk);
-  hemi.intensity = .24 + .55 * day; moon.intensity = .75 * (1 - day); baseMats.solid.envMapIntensity = .16 + .8 * day;
+  const lit = (1 - day) * U.uBase.value.w * Math.max(0, 1 - Math.hypot(S.x - U.uBase.value.x, S.z - U.uBase.value.y) / 130); hemi.intensity = .46 + .33 * day + lit * 1.1; hemi.color.setRGB(.75 + lit * .25, .86 - lit * .06, 1 - lit * .45); moon.intensity = .75 * (1 - day); baseMats.solid.envMapIntensity = .16 + .8 * day;
 }
 const SND = {thr: 0, boost: false, speed: 0, air: 0, agl: 0, heat: 0, landed: false, drill: 0, hover: 0, steer: 0};
 function step(dt) {
@@ -990,7 +995,7 @@ function step(dt) {
   updateLevels(camP.x, camP.z, camP.y); moteStep(dt);
   sky.position.copy(cam.position);
   placeProps(); misDraw();
-  L.update(camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), S.t, S.yaw);
+  U.uShip.value.set(S.x, S.y, S.z); L.update(camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), S.t, S.yaw); C.update(S, camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), mode === 'fly' ? dt : 0, wild);
   for (const f of anim) f(S.t);
   const boosting = AX.boost && !S.landed && !S.auto, cruise = S.auto ? .5 : S.thr, thrV = mode === 'intro' ? .5 : S.landed ? 0 : Math.max(.12, cruise), air = Math.exp(-Math.max(S.y, 0) / 9000);
   shipM.userData.step(dt, thrV, boosting ? 1 : 0, S.right, S.up, Math.min(1, Math.max(0, (S.speed - 240) / 500)), S.hover, S.landed || S.hover > 0);
@@ -1022,6 +1027,6 @@ $('go').addEventListener('click', () => {
   else if (!Object.keys(state.eco.sites).length) note('Skannaa maasto ja perusta ensimmäinen tukikohta.', 5);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); else if (!document.hidden && mode === 'fly') catchUp(); A.suspend(document.hidden); });
-window.__v04 = {S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, Y, startMission, makeOffers, showOffer, misLand, get mis() { return mis; }, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, draw, step, fly, hud, fps: 0, get pr() { return pr; },
+window.__v04 = {C, S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, Y, startMission, makeOffers, showOffer, misLand, get mis() { return mis; }, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, draw, step, fly, hud, fps: 0, get pr() { return pr; },
   start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, rise: 0}); F.orient(S, yaw, pitch); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
 requestAnimationFrame(frame);

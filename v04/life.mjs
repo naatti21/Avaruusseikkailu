@@ -2,15 +2,16 @@
 // rewrites the cells that came into range (at most `budget` a frame), the rest is done in the vertex shader.
 import * as T from './terrain.mjs';
 import {SKY, LOOK} from './sky.mjs';
+import * as C from './fauna.mjs';
 
 const VS = (o) => `precision highp float;uniform vec3 uLand;attribute vec4 iP,iC;attribute vec3 color;varying vec3 vN,vC,vV;varying float vL,vG;varying vec3 vQ;
 ` + SKY + `
 void main(){vec2 rel=iP.xz-uCam;float d=length(rel);float s=iP.w*(1.-smoothstep(${(o.range * .78).toFixed(1)},${o.range.toFixed(1)},d));${o.from ? `s*=smoothstep(${(o.from * .60).toFixed(1)},${(o.from * .78).toFixed(1)},d);` : ''}
  if(uLand.z>0.)s*=smoothstep(uLand.z*.6,uLand.z,distance(iP.xz,uLand.xy));
  vec3 p=position;float cr=cos(iC.w),sr=sin(iC.w);
- ${o.float ? 'float ph=uTime*.9+iC.w*7.;float pu=sin(ph)*.5+.5;p.xz*=p.y>-.05?1.+.12*pu:1.;p.y*=p.y<0.?1.+.10*sin(ph+p.y*2.):1.-.10*pu;p.xz+=vec2(sin(uTime*.7+p.y*1.6+iC.w),cos(uTime*.6+p.y*1.3))*.10*max(-p.y,0.);' : `float sw=${o.sway || '0.'}*max(p.y,0.);p.xz+=vec2(sin(uTime*1.3+iP.x*.05),cos(uTime*1.1+iP.z*.04))*sw;`}
+ ${`float sw=${o.sway || '0.'}*max(p.y,0.);p.xz+=vec2(sin(uTime*1.3+iP.x*.05),cos(uTime*1.1+iP.z*.04))*sw;`}
  p=vec3(p.x*cr-p.z*sr,p.y,p.x*sr+p.z*cr)*s;vQ=p+iP.xyz*.37;vN=vec3(normal.x*cr-normal.z*sr,normal.y,normal.x*sr+normal.z*cr);
- vec3 w=vec3(rel.x,iP.y-d*d/(2.*PR),rel.y)+p;${o.float ? 'w.y+=sin(uTime*.35+iC.w*3.)*18.;' : ''}
+ vec3 w=vec3(rel.x,iP.y-d*d/(2.*PR),rel.y)+p;
  vV=w-vec3(0.,uCamY,0.);vL=length(vV);vG=color.g;${o.canopy ? 'vG=color.r;' : ''}vC=mix(vec3(.16,.12,.10),iC.rgb,color.r)*(color.b);
  gl_Position=s<=0.?vec4(0.,0.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.);}`;
 const FS = (o) => `precision highp float;varying vec3 vN,vC,vV;varying float vL,vG;varying vec3 vQ;
@@ -23,8 +24,7 @@ void main(){vec3 N=normalize(vN);vec3 vd=vV/vL;float face=1.;if(dot(N,vd)>0.){N=
  vec3 c=al*light(N,1.)${o.rock ? '+al*mix(u_hor,vec3(1.,.8,.55),.5)*uDay*(.75-.3*N.y)' : ''}+al*gl*mix(2.2,.35,uDay);
  ${o.gloss ? 'c+=fogCol(reflect(vd,N),0.)*.35*pow(1.-max(dot(-vd,N),0.),2.)+vec3(1.,.9,.7)*pow(max(dot(reflect(vd,N),uSun),0.),40.)*uDay;' : ''}
  ${o.soft ? `c+=al*pow(max(dot(vd,uSun),0.),${o.canopy ? '3.)*1.5' : '1.)*.8'}*uDay;` : ''}
- float rim=pow(1.-max(dot(-vd,N),0.),2.);${o.float ? 'c=vC*(.25+.5*uDay)+vC*rim*2.2;' : ''}
- c=mix(c,fogCol(vd,uCamY),haze(uCamY,uCamY+vV.y,vL));gl_FragColor=vec4(tm(c),${o.float ? '.30+.6*rim' : '1.'});}`;
+  c=mix(c,fogCol(vd,uCamY),haze(uCamY,uCamY+vV.y,vL));gl_FragColor=vec4(tm(c),1.);}`;
 // Soft shadows lying on the ground beside the trees. iC.xyz is the ground normal here.
 const SVS = o => `precision highp float;attribute vec4 iP,iC;varying vec2 vE;varying float vA;
 ` + SKY + `
@@ -58,7 +58,7 @@ class Field {
     this.o = o; this.n = o.n; this.cell = o.cell; const N = o.n * o.n; this.cx = new Int32Array(N).fill(-1e9); this.cz = new Int32Array(N).fill(-1e9);
     const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, geo.attributes[k]); g.instanceCount = N;
     this.P = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.C = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.P.setUsage(THREE.DynamicDrawUsage); this.C.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iP', this.P); g.setAttribute('iC', this.C);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, vertexShader: o.shade ? SVS(o) : VS(o), fragmentShader: o.shade ? SFS : FS(o), side: THREE.DoubleSide, transparent: !!(o.float || o.shade), depthWrite: !(o.float || o.shade)}));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({uniforms: U, vertexShader: o.vs || (o.shade ? SVS(o) : VS(o)), fragmentShader: o.fs || (o.shade ? SFS : FS(o)), side: THREE.DoubleSide, transparent: !!(o.float || o.shade), depthWrite: !(o.float || o.shade)}));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = o.float ? 60 : o.shade ? 14 : 15; scene.add(this.mesh); this.scan = 0; this.dirty = false; this.tick = 0; this.out = [0, 0, 0, 0, 0];
   }
   reset() { this.cx.fill(-1e9); this.P.array.fill(0); this.P.needsUpdate = true; }
@@ -81,7 +81,7 @@ class Field {
 // Keep plants off the base sites and landmarks.
 let clear = []; const near = (x, z, w) => { for (let i = 0; i < clear.length; i++) { const c = clear[i], dx = c.x - x, dz = c.z - z; if (dx * dx + dz * dz < (c.r + w) * (c.r + w)) return true; } return false; };
 let look = LOOK[0];
-export function setPlanet(i, spots) { look = LOOK[i]; clear = spots; for (const f of fields) f.reset(); if (flocks) flocks.anchor.fill(1e9); }
+export function setPlanet(i, spots) { look = LOOK[i]; clear = spots; for (const f of fields) f.reset(); if (flocks) flocks.anchor.fill(1e9); C.setPlanet(i); }
 
 const fields = []; let flocks = null, slim = false, rocks = null;
 // Rock towers near a point. rockTop: height above the ground there (for the autopilot); rockHit: pushes a point out of a tower.
@@ -98,7 +98,7 @@ export function trim() { slim = true; }
 export function create(THREE, U, scene, LOW) {
   const M = (...a) => mat4(THREE, ...a), up = [1, 0, 1], cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s, 1);
   // Umbrella tree: bent trunk and three tilted caps with a paler underside.
-  const cap = (r, h) => { const g = new THREE.SphereGeometry(r, 13, 6, 0, Math.PI * 2, 0, Math.PI * .62), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .84 + .34 * T.hash(Math.round(x * 14) + 61, Math.round(z * 14) + Math.round(y * 14) * 5 + 90); p.setXYZ(i, x * k, y * k, z * k); } g.scale(1, h, 1); g.computeVertexNormals(); return g; };
+  const cap = (r, h) => { const g = new THREE.SphereGeometry(r, 11, 5, 0, Math.PI * 2, 0, Math.PI * .62), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .84 + .34 * T.hash(Math.round(x * 14) + 61, Math.round(z * 14) + Math.round(y * 14) * 5 + 90); p.setXYZ(i, x * k, y * k, z * k); } g.scale(1, h, 1); g.computeVertexNormals(); return g; };
   const tree = kitGeo(THREE, [{g: cyl(.05, .13, 1.0, 5), m: M(.02, .4, 0, 0, 0, -.06), c: [0, 0, 1.2]}, {g: cyl(.03, .05, .5, 5), m: M(.2, .85, .04, 0, 0, -.6), c: [0, 0, 1.2]},
     {g: cap(.62, .42), m: M(.0, .92, 0, .08, 0, .06), c: [1, 0, 1]}, {g: cap(.40, .45), m: M(.42, .98, .06, 0, 0, -.2), c: [1, 0, 1.25]}, {g: cap(.36, .5), m: M(-.16, 1.16, -.1, 0, 0, .1), c: [1, .12, 1.45]}]);
   const treeFill = (x, z, a, b, s, q) => {
@@ -142,22 +142,28 @@ export function create(THREE, U, scene, LOW) {
   if (!LOW) fields.push(new Field(THREE, U, scene, kitGeo(THREE, bush), {n: 36, cell: 15, range: 262, alt: 420, seed: 83, sway: '.05', soft: 1, fill(x, z, a, b, s, q) {
     const green = greenery(s, x, z); if (green < .3 && s.wc < .5 || s.lake > .1 || T.vn(x / 85, z / 85) < -.1) return; const f = T.vn(x / 130 + 9, z / 130) > .22, c = s.wc >= .5 ? BUSH[2] : f ? BUSH[look === LOOK[0] ? 0 : 1] : look.tree, k = f ? .8 : .8 + b; q[0] = 1.3 + b * b * 3; q[1] = c[0] * k; q[2] = c[1] * k; q[3] = c[2] * k; q[4] = -.1;
   }}));
-  // Drifting bells high over the ground: slow, translucent, bright at night.
-  const parts = [{g: new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI * .55), c: [1, .5, 1]}, {g: new THREE.SphereGeometry(.5, 8, 5), m: M(0, .25, 0), c: [1, 1, 1.4]}];
-  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; parts.push({g: new THREE.PlaneGeometry(.10, 2.4, 1, 6), m: M(Math.cos(a) * .55, -1.15, Math.sin(a) * .55, 0, a, 0), c: [1, .7, 1]}); }
-  fields.push(new Field(THREE, U, scene, kitGeo(THREE, parts), {n: 6, cell: 950, range: 2800, alt: 4000, seed: 53, float: 1, fill(x, z, a, b, s, q) {
-    if (b < .35 || s.land < .3) return; q[0] = 16 + a * 30; q[1] = s.wc > .4 ? .75 : .30; q[2] = s.wc > .4 ? .40 : .80; q[3] = s.wk > .4 || s.wv > .4 ? .45 : .95; if (s.wk > .4 || s.wv > .4) { q[1] = 1; q[2] = .55; } q[4] = 110 + a * 260;
+  // Drifting bells high over the ground, in loose schools (see fauna.mjs).
+  fields.push(new Field(THREE, U, scene, C.bellGeo(THREE, kitGeo, mat4, LOW), {n: LOW ? 7 : 10, cell: LOW ? 800 : 580, range: 2700, alt: 4000, seed: 53, float: 1, vs: C.BELL_VS(2700), fs: C.BELL_FS, fill(x, z, a, b, s, q) {
+    if (b < .25 || s.land < .3 || T.vn(x / 1500 + 7, z / 1500) < -.12) return; q[0] = 9 + a * a * 30; q[1] = s.wc > .4 ? .75 : .30; q[2] = s.wc > .4 ? .40 : .80; q[3] = s.wk > .4 || s.wv > .4 ? .45 : .95; if (s.wk > .4 || s.wv > .4) { q[1] = 1; q[2] = .55; } q[4] = 120 + a * 230;
   }}));
   // Gliders: flocks circling their own spot, wings beaten in the shader.
-  const FN = 3, PER = LOW ? 9 : 16, g = new THREE.InstancedBufferGeometry(), sh = new Float32Array([0, 0, -1.1, .35, .06, .1, 0, .12, .5, 0, 0, -1.1, 0, .12, .5, -.35, .06, .1, .35, .06, .1, 0, 0, -1.1, 2.3, 0, .35, .35, .06, .1, 2.3, 0, .35, 0, .12, .5, -.35, .06, .1, -2.3, 0, .35, 0, 0, -1.1, -.35, .06, .1, 0, .12, .5, -2.3, 0, .35, .05, .1, .45, 0, .1, 2.0, -.05, .1, .45]);
-  g.setAttribute('position', new THREE.BufferAttribute(sh, 3)); const id = new Float32Array(FN * PER * 4); for (let i = 0; i < FN * PER; i++) { id[i * 4] = i % FN; id[i * 4 + 1] = T.hash(i, 5) * 6.28; id[i * 4 + 2] = T.hash(i, 9); id[i * 4 + 3] = T.hash(i, 13); }
+  const FN = 3, PER = LOW ? 12 : 22, g = new THREE.InstancedBufferGeometry(), sh = [], ns = [], tri = (...v) => { for (let i = 0; i < 9; i += 3) sh.push(v[i], v[i + 1], v[i + 2]); };
+  // Body, two-part wings with a trailing edge, and a forked tail.
+  tri(0, .02, -1.25, .2, .02, -.3, 0, .2, -.2); tri(0, .02, -1.25, 0, .2, -.2, -.2, .02, -.3); tri(0, .2, -.2, .2, .02, -.3, 0, .05, 1.0); tri(0, .2, -.2, 0, .05, 1.0, -.2, .02, -.3); tri(0, -.16, -.3, 0, .05, 1.0, .2, .02, -.3); tri(0, -.16, -.3, -.2, .02, -.3, 0, .05, 1.0); tri(0, .05, .8, .42, .06, 1.75, 0, .05, 1.35); tri(0, .05, .8, 0, .05, 1.35, -.42, .06, 1.75);
+  for (const k of [1, -1]) { tri(.15 * k, .06, -.42, 1.25 * k, .1, -.55, .15 * k, .05, .38); tri(1.25 * k, .1, -.55, 1.2 * k, .06, .3, .15 * k, .05, .38); tri(1.25 * k, .1, -.55, 2.2 * k, .08, -.12, 1.2 * k, .06, .3); tri(2.2 * k, .08, -.12, 2.95 * k, .05, .55, 1.2 * k, .06, .3); }
+  const id = new Float32Array(FN * PER * 4); for (let i = 0; i < FN * PER; i++) { id[i * 4] = i % FN; id[i * 4 + 1] = T.hash(i, 5) * 6.28; id[i * 4 + 2] = T.hash(i, 9); id[i * 4 + 3] = T.hash(i, 13); }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sh), 3));
   g.setAttribute('iF', new THREE.InstancedBufferAttribute(id, 4)); g.instanceCount = FN * PER;
-  const mat = new THREE.ShaderMaterial({uniforms: {...U, uF: {value: new Array(FN * 3).fill(0)}, uTint: {value: [.8, .8, .8]}}, side: THREE.DoubleSide, vertexShader: `precision highp float;attribute vec4 iF;uniform vec3 uF[${FN}];varying vec3 vV;varying float vS;` + SKY + `
-void main(){vec3 c=iF.x<.5?uF[0]:iF.x<1.5?uF[1]:uF[2];float R=60.+iF.z*70.,w=11./R,a=uTime*w+iF.y*.35+iF.x*2.;float s=2.2+iF.w*1.6;vec3 p=position*s;p.y+=sin(uTime*(2.6+iF.w)+iF.y*3.)*abs(position.x)*s*.34;
- p.xy=mat2(.92,.39,-.39,.92)*p.xy;vec2 t=vec2(-sin(a),cos(a));vec2 n=vec2(cos(a),sin(a));vec2 q=-p.z*t+p.x*n;
- vec3 o=c+vec3(cos(a)*R,p.y+sin(uTime*.4+iF.y)*9.+iF.w*24.,sin(a)*R)+vec3(q.x,0.,q.y);vV=o-vec3(0.,uCamY,0.);vS=.6+.4*step(0.,position.z)+iF.w*.2;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}`,
-  fragmentShader: `precision highp float;varying vec3 vV;varying float vS;uniform vec3 uTint;` + SKY + `void main(){float L=length(vV);vec3 vd=vV/L;vec3 c=uTint*vS*(light(vec3(0.,1.,0.),1.)*.6+.05);c=mix(c,fogCol(vd,uCamY),haze(uCamY,uCamY+vV.y,L));gl_FragColor=vec4(tm(c),1.);}`});
-  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 16; scene.add(mesh); flocks = {mesh, mat, anchor: new Float32Array(FN * 3).fill(1e9), n: FN, k: 0};
+  const mat = new THREE.ShaderMaterial({uniforms: {...U, uF: {value: new Array(FN * 3).fill(0)}, uTint: {value: [.8, .8, .8]}}, side: THREE.DoubleSide, vertexShader: `precision highp float;attribute vec4 iF;uniform vec3 uF[${FN}],uShip;varying vec3 vV,vO;varying float vS;` + SKY + `
+ // The flock follows a wandering leader point; each bird has its own place and small swerves.
+ vec3 lead(float t,float k){return vec3(sin(t*.050+k)*190.+sin(t*.13+k*2.)*46.,sin(t*.09+k)*22.,cos(t*.043+k*1.7)*190.+cos(t*.11+k)*46.);}
+void main(){vec3 c=iF.x<.5?uF[0]:iF.x<1.5?uF[1]:uF[2];float k=iF.x*2.1,lag=iF.z*2.6,t=uTime-lag;vec3 a=lead(t,k),b=lead(t+.25,k);vec3 of=vec3(cos(iF.y),0.,sin(iF.y))*(7.+iF.w*30.);of.y=(iF.z-.5)*22.+sin(uTime*.7+iF.y*3.)*3.;of.xz+=vec2(sin(uTime*.43+iF.y*5.),cos(uTime*.39+iF.y*7.))*6.;
+ vec3 o=c+a+of;vec3 aw=o-vec3(uShip.x-uCam.x,uShip.y,uShip.z-uCam.y);float sd=length(aw),fr=1.-smoothstep(25.,170.,sd);o+=aw/max(sd,1.)*fr*70.;
+ vec3 f=normalize(b-a+aw/max(sd,1.)*fr*6.);vec3 r=normalize(cross(f,vec3(0.,1.,0.)));vec3 e=lead(t+.9,k)-b;float bank=clamp(dot(e-(b-a)*2.6,r)*.035,-.7,.7);vec3 u=normalize(cross(r,f)+r*bank);r=normalize(cross(f,u));
+ float s=1.7+iF.w*1.2;vec3 p=position*s;float x=abs(position.x),fl=max(smoothstep(-.35,.25,sin(uTime*.55+iF.y*2.)),fr);float q=uTime*(7.+iF.w*2.5)+iF.y*6.;p.y+=(sin(q)*x*.42+sin(q-1.1)*max(0.,x-1.2)*.55)*s*fl+x*x*.045*s*(1.-fl);
+ o+=r*p.x+u*p.y-f*p.z;vV=o-vec3(0.,uCamY,0.);vO=position;vS=iF.w;gl_Position=projectionMatrix*viewMatrix*vec4(o,1.);}`,
+  fragmentShader: `precision highp float;varying vec3 vV,vO;varying float vS;uniform vec3 uTint;` + SKY + `void main(){float L=length(vV);vec3 vd=vV/L;vec3 N=normalize(cross(dFdx(vV),dFdy(vV)));if(dot(N,vd)>0.)N=-N;float x=abs(vO.x);vec3 al=mix(uTint,uTint*vec3(.16,.18,.26),smoothstep(1.7,2.5,x)+smoothstep(.9,1.6,vO.z)*.8);al=mix(al,vec3(.85,.42,.10),step(vO.z,-.85));al*=.8+.4*vS;vec3 c=al*light(N,1.)*.8+al*u_hor*uDay*.22+al*pow(max(dot(vd,uSun),0.),2.)*uDay;c=mix(c,fogCol(vd,uCamY),haze(uCamY,uCamY+vV.y,L));gl_FragColor=vec4(tm(c),1.);}`});
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 16; scene.add(mesh); C.create(THREE, U, scene, LOW); flocks = {mesh, mat, anchor: new Float32Array(FN * 3).fill(1e9), n: FN, k: 0};
 }
 export function update(x, z, agl, t, yaw) {
   for (const f of fields) if (slim && f.cell < 40) f.mesh.visible = false; else f.update(x, z, agl, f.n > 60 ? 70 : f.n > 34 ? 170 : 50);

@@ -16,6 +16,8 @@ Digging by hand while landed on an unbuilt deposit means the player can never ru
 - `life.mjs`: trees, crystals, stones, grass, drifting bells and glider flocks, instanced on wrapped grids around the camera.
 - `models.mjs`: the ship and base buildings, merged to one solid and one glowing mesh each.
 - `missions.mjs`: the five short missions (gates, falling capsules, rescue, precision drop, sky whale), stars, ranks, crew and paints. Pure rules; the view is in `app.mjs`.
+- `props.mjs`: bases and deposits. A modelling kit (bevelled boxes, lattices, tanks, houses, cut rocks, crystals), one shader for all materials, baked contact shading, shadows pressed onto the ground with the stencil, and a cache of finished models. `stats()` lists the triangle counts.
+- `fauna.mjs`: animals. Bells and birds move in the shader; the grazing herd and the sky rays are steered in `update()`. All of them notice the ship (`uShip`).
 - `look.mjs`: the detail texture painted by code (grass, rock, gravel, clouds) and the passes after drawing: bloom, sun shafts, colour grade, speed blur. `?fx=0` turns the passes off, and `adapt()` drops them when the phone is slow.
 - `flight.mjs`: attitude (quaternion, no pitch limit, so loops work), automatic landing and closed-throttle descent. Pure maths, tested without a browser.
 - `audio.mjs`: every sound is rendered from small physical models into buffers at load (no samples, no bare oscillators), then mixed by throttle, air density, speed and height.
