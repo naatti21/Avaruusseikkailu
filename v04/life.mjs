@@ -154,7 +154,7 @@ export function create(THREE, U, scene, LOW) {
   const id = new Float32Array(FN * PER * 4); for (let i = 0; i < FN * PER; i++) { id[i * 4] = i % FN; id[i * 4 + 1] = T.hash(i, 5) * 6.28; id[i * 4 + 2] = T.hash(i, 9); id[i * 4 + 3] = T.hash(i, 13); }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sh), 3));
   g.setAttribute('iF', new THREE.InstancedBufferAttribute(id, 4)); g.instanceCount = FN * PER;
-  const mat = new THREE.ShaderMaterial({uniforms: {...U, uF: {value: new Array(FN * 3).fill(0)}, uTint: {value: [.8, .8, .8]}}, side: THREE.DoubleSide, vertexShader: `precision highp float;attribute vec4 iF;uniform vec3 uF[${FN}],uShip;varying vec3 vV,vO;varying float vS;` + SKY + `
+  const mat = new THREE.ShaderMaterial({uniforms: {...U, uF: {value: new Array(FN * 3).fill(0)}, uTint: {value: [.8, .8, .8]}}, side: THREE.DoubleSide, extensions: {derivatives: true}, vertexShader: `precision highp float;attribute vec4 iF;uniform vec3 uF[${FN}],uShip;varying vec3 vV,vO;varying float vS;` + SKY + `
  // The flock follows a wandering leader point; each bird has its own place and small swerves.
  vec3 lead(float t,float k){return vec3(sin(t*.050+k)*190.+sin(t*.13+k*2.)*46.,sin(t*.09+k)*22.,cos(t*.043+k*1.7)*190.+cos(t*.11+k)*46.);}
 void main(){vec3 c=iF.x<.5?uF[0]:iF.x<1.5?uF[1]:uF[2];float k=iF.x*2.1,lag=iF.z*2.6,t=uTime-lag;vec3 a=lead(t,k),b=lead(t+.25,k);vec3 of=vec3(cos(iF.y),0.,sin(iF.y))*(7.+iF.w*30.);of.y=(iF.z-.5)*22.+sin(uTime*.7+iF.y*3.)*3.;of.xz+=vec2(sin(uTime*.43+iF.y*5.),cos(uTime*.39+iF.y*7.))*6.;

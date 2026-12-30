@@ -197,7 +197,7 @@ export function step(m, S, px, py, pz, ground, dt) {
   if (m.over) return '';
   m.clock += dt; if (m.gates || m.type === 'trail' ? m.n > 0 : true) m.t += dt;
   if (m.gates) {
-    if (m.mod === 'moving') for (let i = m.n; i < m.total && i < m.n + 5; i++) { const q = m.gates[i], a = Math.sin(m.clock * .9 + q.ph) * 75; q.x = q.bx - q.nz * a; q.z = q.bz + q.nx * a; }
+    if (m.mod === 'moving') for (let i = m.n; i < m.total && i < m.n + 5; i++) { const q = m.gates[i], a = Math.sin(m.clock * .9 + q.ph) * 75; q.x = q.bx - q.nz * a; q.z = q.bz + q.nx * a; if (i === m.n) { m.tx = q.x; m.tz = q.z; } }
     if (m.rival) rivalStep(m, dt);
     const g = m.gates[m.n], d0 = (px - g.x) * g.nx + (py - g.y) * g.ny + (pz - g.z) * g.nz, d1 = (S.x - g.x) * g.nx + (S.y - g.y) * g.ny + (S.z - g.z) * g.nz; let ev = '';
     if (d0 < 0 && d1 >= 0) {

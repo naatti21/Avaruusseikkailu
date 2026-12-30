@@ -49,7 +49,7 @@ export function shadowMat(pl, world) {
 }
 export const stats = () => [...cache].map(([k, c]) => [k, c.geo.attributes.position.count / 3]);
 export function init(three, u) {
-  THREE = three; U = u; for (const k of [...Object.keys(KC), 'none']) mats[k] = new THREE.ShaderMaterial({uniforms: {...U, uK: {value: KC[k] || [1, .7, .4]}, uLamp: {value: 1}}, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide});
+  THREE = three; U = u; for (const k of [...Object.keys(KC), 'none']) mats[k] = new THREE.ShaderMaterial({uniforms: {...U, uK: {value: KC[k] || [1, .7, .4]}, uLamp: {value: 1}}, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, extensions: {derivatives: true}});
 }
 
 // ---------- Modelling kit ----------
