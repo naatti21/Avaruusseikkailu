@@ -308,3 +308,8 @@ test('growth: saves keep it, old saves load, broken values are dropped', () => {
   const old = B.unpack({stock: {metalli: 5}, up: {engine: 3}, sites: {'0:0': {mine: 2, s: 9}}}); assert.deepEqual(old.perks, {fast: 0, haul: 0, scout: 0}); assert.equal(old.sites['0:0'].focus, ''); assert.equal(old.up.engine, 3);
   const bad = B.unpack({perks: {fast: 99, haul: 'x'}, master: 'haul', sites: {'0:0': {mine: 1, focus: 'toString'}, '0:1': {mine: 0, focus: 'school'}}}); assert.equal(bad.perks.fast, 2); assert.equal(bad.master, ''); assert.equal(bad.sites['0:0'].focus, ''); assert.equal(bad.sites['0:1'].focus, '');
 });
+test('missions: near the edge of the flying area every target stays inside it', () => {
+  const flat = {sample: () => ({h: 50, lava: 0}), ground: () => 50, free: () => true, bases: [{x: 0, z: 0}]}, p = {...Y.fresh(), xp: 100}; let n = 0, far = 0;
+  for (let s = 1; s < 400; s++) { p.seed = s; const a = s * 2.4, S = {...craft(Math.sin(a) * 163000, 600, Math.cos(a) * 163000, a + Math.PI, 0), landed: false}; for (const o of Y.offers(p, flat, S.x, S.z, a + Math.PI)) { const m = Y.start(o, p, flat, S); for (const q of [...(m.gates || []), ...(m.spots || []), ...(m.orbs || []), ...(m.caps || []), m.site, m.base, m.lost].filter(Boolean)) { far = Math.max(far, Math.hypot(q.x, q.z)); n++; } } }
+  assert.ok(n > 1000, `${n}`); assert.ok(far > 160000 && far < G.WORLD - 200, `${far}`);
+});

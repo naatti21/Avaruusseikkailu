@@ -90,9 +90,11 @@ export function findLand(env, x0, z0, reach = 1500) {
     if (Math.max(Math.abs(env.sample(x + 10, z).h - h), Math.abs(env.sample(x - 10, z).h - h), Math.abs(env.sample(x, z + 10).h - h), Math.abs(env.sample(x, z - 10).h - h)) < 2.6) return {x, z}; }
   return null;
 }
+// Missions start far enough from the edge of the flying area (180 km) for the longest course, 13 legs of 1 060 m, to fit in any direction.
+export const START_MAX = 164000;
 const pick = (rnd, a) => a[Math.floor(rnd() * a.length)];
 // Three missions of different kinds around the ship, none of them flown lately. A rescue needs a base to bring the pilot to.
-export function offers(p, env, x, z, yaw, world = 170000) {
+export function offers(p, env, x, z, yaw, world = START_MAX) {
   const out = [], base = env.bases.length > 0, rnd = rng(p.seed), pool = ORDER.filter(t => !p.last.includes(t) && (t !== 'rescue' || base));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
   for (let k = 0; k < pool.length && out.length < 3; k++) {
