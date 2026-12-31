@@ -403,3 +403,8 @@ test('turrets: open with the first mast, the last level with a mine on Louhi, an
   e.belt['0:1'] = 5e11; const u = B.unpack(JSON.parse(JSON.stringify(B.pack(e, 1)))); assert.equal(u.up.turret, 3); assert.deepEqual(u.belt, {'0:1': 5e11}); const old = B.pack(e, 1); delete old.belt; delete old.up.turret; const o = B.unpack(JSON.parse(JSON.stringify(old))); assert.equal(o.up.turret, 0); assert.deepEqual(o.belt, {});
   assert.deepEqual(B.unpack({belt: {'__proto__x': 1, '0:7': 2, '0:0': 'x'}}).belt, {'0:0': 0});
 });
+test('belt: results of space missions survive a save and do not push planet missions out of memory', () => {
+  assert.deepEqual([...Y.SPACE].sort(), [...V.ORDER].sort()); let s = G.initialState(); Y.remember(s.mis, 'race');
+  for (const type of V.ORDER) Y.reward(s.mis, {type, stars: 3, mul: 1, mod: '', story: ''}, B.KINDS); assert.deepEqual(s.mis.last, ['race']);
+  const q = G.restore(G.save(s)); for (const type of V.ORDER) { assert.equal(q.mis.best[type], 3); assert.equal(q.mis.done[type], 1); } assert.equal(q.mis.xp, 12);
+});

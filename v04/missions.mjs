@@ -69,7 +69,9 @@ export const ORBS = 36;
 // ---------- Progress (saved) ----------
 export const fresh = () => ({xp: 0, crew: 0, seed: 1, paint: 0, done: {}, best: {}, last: []});
 const MEMORY = 4;      // a kind does not come back before this many others
-export function remember(p, type) { p.last.push(type); while (p.last.length > MEMORY) p.last.shift(); p.seed = p.seed % 1e6 + 1; }
+// Missions of the asteroid belt (belt.mjs) share the stars and the best results, but not the memory of kinds.
+export const SPACE = ['dig', 'escort', 'wreck', 'hunt'];
+export function remember(p, type) { if (!SPACE.includes(type)) p.last.push(type); while (p.last.length > MEMORY) p.last.shift(); p.seed = p.seed % 1e6 + 1; }
 // Called once when the game opens, so that two evenings never start with the same missions.
 export function shuffle(p, r) { p.seed = 1 + Math.floor(r * 999999); }
 export const rank = p => { let r = 0; for (let i = 0; i < RANKS.length; i++) if (p.xp >= RANKS[i].at) r = i; return r; };
@@ -77,7 +79,7 @@ export const boost = p => 1 + p.crew * CREW_BONUS;      // production of every m
 export function unpack(d) {
   const p = fresh(); if (!d || typeof d !== 'object') return p; const n = (v, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(0, Math.floor(v))) : 0;
   p.xp = n(d.xp, 1e6); p.crew = n(d.crew, CREW_MAX); p.seed = n(d.seed, 1e9) || 1; p.paint = Math.min(n(d.paint, PAINTS.length - 1), rank(p));
-  for (const t of ORDER) { const a = n(d.done && d.done[t], 1e6), b = n(d.best && d.best[t], 3); if (a) p.done[t] = a; if (b) p.best[t] = b; }
+  for (const t of [...ORDER, ...SPACE]) { const a = n(d.done && d.done[t], 1e6), b = n(d.best && d.best[t], 3); if (a) p.done[t] = a; if (b) p.best[t] = b; }
   if (Array.isArray(d.last)) p.last = d.last.filter(t => ORDER.includes(t)).slice(-MEMORY); return p;
 }
 function rng(seed) { let s = seed * 2654435761 >>> 0; return () => { s = s + 0x6D2B79F5 >>> 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
