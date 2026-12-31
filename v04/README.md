@@ -19,6 +19,8 @@ Digging by hand while landed on an unbuilt deposit means the player can never ru
 - `game.mjs`: pure rules: landmarks, scanning, feats, speed limits, save (`avaruus-v04`, old saves load with default bases).
 - `sky.mjs`: shared shader code (sky, haze, light, tone mapping) and the colours of each planet (`LOOK`).
 - `life.mjs`: trees, crystals, stones, grass, drifting bells and glider flocks, instanced on wrapped grids around the camera.
+- `belt.mjs`: pure rules of the asteroid belt 100 km above every planet: rocks, ore, two wrecks, turrets that aim and fire by themselves, raids of about 15 seconds and four space missions. Fixed pools, `step()` allocates nothing.
+- `beltview.mjs`: draws the belt (instanced rocks, guards, shots, loot, freighter, measuring points).
 - `models.mjs`: the two ships (`ship`, `sampo(env, U, have)` as far as it is built), sky whale and mission objects.
 - `missions.mjs`: twelve kinds of short missions, drawn by lot with a course shape, places, goals and an extra condition (`MODS`). A kind does not return before four others. Stars, ranks, crew and paints. Pure rules; the view is in `app.mjs`.
 - `props.mjs`: bases and deposits. A modelling kit (bevelled boxes, lattices, tanks, houses, cut rocks, crystals), one shader for all materials, baked contact shading, shadows pressed onto the ground with the stencil, and a cache of finished models. `stats()` lists the triangle counts.

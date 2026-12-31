@@ -242,3 +242,34 @@ export function addon(branch, step) {
   if (branch === 'scout' && step === 3) { const pr = []; for (let i = 0; i <= 8; i++) pr.push(new THREE.Vector2(i * .15, i * i * .011)); k.cyl(.12, .22, 1.3, G, 0, 1.6, 2.6).box(.5, .3, .7, D, 0, 2.2, 2.6).add(new THREE.LatheGeometry(pr, 26), W, 0, 2.35, 2.6, .45, 0, 0).add(new THREE.TorusGeometry(1.2, .07, 6, 30), O, 0, 2.984, 2.906, P + .45, 0, 0); for (const a of [0, 2.094, 4.189]) k.cyl(.025, .025, 1.45, D, Math.cos(a) * .5, 3.35 + .22 * Math.sin(a) * -.9, 3.0 + Math.sin(a) * .45, .45 - Math.sin(a) * .7, 0, Math.cos(a) * .7); k.lit(new THREE.SphereGeometry(.16, 10, 8), [.4, 1, .85], 0, 3.85, 3.3); }
   return k.done();
 }
+
+// ---------- Space ----------
+// Turret on the hull: base ring, turning body and two barrels. Returns {g, body, guns}: body turns, guns pitch. Barrels point to -z.
+export function turret(level) {
+  const D = hex(0x262d34), G = hex(0x59666f), O = hex(0xff6a12), g = new THREE.Group(), body = new THREE.Group(), guns = new THREE.Group(); let k = new Kit(); k.cyl(.62, .74, .22, D).add(new THREE.TorusGeometry(.62, .05, 6, 24), O, 0, .1, 0, Math.PI / 2); g.add(k.done(), body);
+  k = new Kit(); k.add(new THREE.SphereGeometry(.52, 18, 9, 0, 6.2832, 0, 1.5708), C.white, 0, .1, 0, 0, 0, 0, 1, .85, 1.1).box(.18, .42, .7, G, .5, .34, 0).box(.18, .42, .7, G, -.5, .34, 0); k.lit(new THREE.SphereGeometry(.08, 8, 6), [.4, 1, .9], 0, .52, -.34); body.add(k.done(), guns); guns.position.y = .38;
+  k = new Kit(); const R = .055 + level * .015, L = 1.3 + level * .28; for (const s of level > 2 ? [.62, .30, -.30, -.62] : [.38, -.38]) { k.cyl(R, R * 1.25, L, D, s, 0, -L / 2, Math.PI / 2, 0, 0).cyl(R * 1.7, R * 1.7, .22, O, s, 0, -L, Math.PI / 2, 0, 0); } k.box(level > 2 ? 1.5 : .95, .2, .5, G, 0, 0, .05); guns.add(k.done()); return {g, body, guns};
+}
+// Guard of the old builders: a dark ring of blades round a red eye, about 26 m across.
+export function guard() {
+  const k = new Kit(), D = hex(0x20262c), G = hex(0x3d4852), T2 = hex(0x0f5e74); k.add(new THREE.OctahedronGeometry(4.2, 1), D, 0, 0, 0, 0, 0, 0, 1, .8, 1.5).add(new THREE.TorusGeometry(6.6, .5, 8, 30), G);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + .52, c = Math.cos(a), s = Math.sin(a); k.add(loft([foil(0, 0, -7, 6, 1.0), foil(4, .4, -5, 6.5, .8), foil(9, 1.2, 1, 8.5, .25)]), i % 2 ? T2 : D, c * 4.5, s * 4.5, 0, 0, 0, a).add(new THREE.CylinderGeometry(.35, .5, 7, 8), G, c * 6.6, s * 6.6, -4, Math.PI / 2, 0, 0); k.lit(new THREE.SphereGeometry(.7, 8, 6), [1, .35, .15], c * 6.6, s * 6.6, -7.6); }
+  k.lit(new THREE.SphereGeometry(1.9, 14, 10), [1, .28, .12], 0, 0, -5.2); k.lit(new THREE.CircleGeometry(1.7, 14), [1, .5, .2], 0, 0, 6.6); return k.done();
+}
+// Freighter for the escort: a long truss with containers, about 110 m.
+export function freighter() {
+  const k = new Kit(), Y = hex(0xf0b62a), cols = [C.orange, hex(0x0f5e74), C.white, Y]; k.add(loft([oval(-58, 1, 1, 1), oval(-54, 5, 4, 4), oval(-44, 8, 7, 6), oval(-36, 8, 7, 6), oval(-34, 5, 5, 4)]), C.white).box(12, 2, 4, C.glass, 0, 5, -48, .25); k.box(3, 3, 78, C.dark, 0, 0, 4);
+  for (let i = 0; i < 6; i++) for (const [x, y] of [[5.5, 4], [-5.5, 4], [5.5, -4], [-5.5, -4]]) { const c = cols[(i * 3 + (x > 0 ? 1 : 0) + (y > 0 ? 2 : 0)) % 4], z = -27 + i * 11; k.box(8, 7, 9.6, c, x, y, z); for (let j = -1; j < 2; j++) k.box(8.2, 7.2, .4, C.dark, x, y, z + j * 3); }
+  k.box(20, 12, 8, C.grey, 0, 0, 43); for (const x of [-6, 0, 6]) { k.cyl(2.6, 3.4, 7, C.dark, x, 0, 50, Math.PI / 2, 0, 0); k.lit(new THREE.CircleGeometry(2.5, 16), [.6, .85, 1], x, 0, 53.6); } for (let i = 0; i < 5; i++) k.win(1.2, .8, .1, -5 + i * 2.5, 6.2, -50.2); k.lit(new THREE.SphereGeometry(.7, 8, 6), [1, .3, .2], 0, 9, 43).lit(new THREE.SphereGeometry(.7, 8, 6), [.3, 1, .5], 0, 8, -38); return k.done();
+}
+// An ancient wreck, about 230 m long: a broken ribbed hull with a torn open side and a faint light still burning.
+export function hulk(i) {
+  const k = new Kit(), D = hex(0x4a4f52), R = hex(0x7a5a44), T2 = hex(0x2a5560), gap = i ? 14 : -8;
+  k.add(loft([oval(-118, 1, 1, 1), oval(-104, 9, 8, 7), oval(-78, 17, 14, 12), oval(-40, 21, 17, 14), oval(gap - 14, 21, 17, 14)]), D).add(loft([oval(gap + 14, 20, 16, 14), oval(62, 18, 15, 13), oval(92, 12, 12, 11), oval(104, 11, 11, 10)]), D, 0, i ? 5 : -4, 6, 0, i ? .07 : -.06, .12);
+  for (let j = 0; j < 9; j++) k.add(new THREE.TorusGeometry(1, .045, 5, 30, j % 3 === 1 ? 4.4 : 6.283), j % 2 ? R : C.dark, 0, 0, -96 + j * 24, 0, 0, j * 1.3, j ? 20.5 : 12, j ? 16.5 : 10, 14);
+  for (let j = 0; j < 7; j++) k.box(1.2, 1.2, 30 + j * 2, R, Math.cos(j * .9) * 13, Math.sin(j * .9) * 10, gap, .05 * j, .06 * (j % 3)); for (let j = 0; j < 12; j++) k.box(4 + j % 4 * 2, .5, 5 + j % 3 * 2, j % 2 ? D : R, Math.cos(j * 2.4) * (26 + j * 2), Math.sin(j * 2.4) * (22 + j), gap + (j - 6) * 5, j, j * .7, j * 1.3);
+  k.add(loft([foil(0, 0, -30, 22, 5), foil(0, 18, -8, 24, 3), foil(0, 34, 12, 27, 1)].map((q, n) => q.map(([, y, z]) => [y - [0, 18, 34][n], [12, 30, 46][n], z]))), T2, 0, 0, i ? 70 : -52).add(new THREE.TorusGeometry(17, 2.2, 10, 40, 4.9), R, 0, 0, 112, 0, 0, .8);
+  // Armour plates, some lifted, some missing; hatches and pipes between the ribs.
+  for (let j = 0; j < 150; j++) { const z = -84 + (j * 37 % 176), a = j * 2.399, e = Math.abs(z - gap); if (e < 17) continue; const r = z < gap ? 1 : .91, w = 3 + j % 5 * 1.3, up = j % 11 === 0 ? 1.8 : .15; k.box(w, .7, 5 + j % 4 * 2.2, j % 7 === 0 ? R : j % 5 === 0 ? hex(0x6d757a) : j % 3 ? hex(0x3b4144) : D, Math.cos(a) * (20.6 + up) * r, Math.sin(a) * (16.4 + up) * r + (z > gap ? (i ? 5 : -4) : 0), z, 0, j % 11 ? 0 : .3, a - 1.5708); }
+  for (let j = 0; j < 8; j++) k.lit(new THREE.BoxGeometry(.4, 1.4, 2.6), j % 3 ? [.25, .9, .8] : [1, .55, .2], (j % 2 ? 1 : -1) * 20.4, 3, -66 + j * 6.5); k.lit(new THREE.SphereGeometry(3, 14, 10), [.3, 1, .8], 0, 0, gap); return k.done();
+}

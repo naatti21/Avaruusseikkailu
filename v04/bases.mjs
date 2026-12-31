@@ -37,6 +37,8 @@ export const UPGRADES = {
            cost: [{metalli: 50, vesi: 30}, {metalli: 120, vesi: 90}, {metalli: 240, vesi: 200}, {metalli: 500, vesi: 450}, {metalli: 900, vesi: 850}, {metalli: 1500, vesi: 1400, osa: 8}, {metalli: 2400, vesi: 2200, osa: 14}]},
   shield: {name: 'Lämpökilpi', what: 'Taso', unit: v => String(v), val: [0, 1],
            cost: [{metalli: 150, vesi: 100, kide: 100}]},
+  turret: {name: 'Tykkitorni', what: 'Ampuu itse avaruudessa', unit: v => ['ei tykkejä', '750 m', '850 m, toinen torni', '1 km, neljä piippua'][v], val: [0, 1, 2, 3],
+           cost: [{metalli: 200, energia: 150}, {metalli: 600, kide: 400, energia: 400, osa: 6}, {metalli: 1500, kide: 1000, energia: 1200, osa: 12}]},
 };
 
 // One speciality for every base, open after the first signal mast. It can be changed by paying again.
@@ -93,7 +95,7 @@ export const siteName = s => KIND[s.kind].name + 'esiintymä ' + ((s.i >> 2) + 1
 export const baseName = s => 'Tukikohta ' + KIND[s.kind].name + ' ' + ((s.i >> 2) + 1);
 
 // ---------- State ----------
-export function fresh() { return {stock: {metalli: 60, vesi: 0, kide: 0, energia: 0, osa: 0}, up: {scan: 0, engine: 0, crane: 0, shield: 0}, sites: {}, perks: {fast: 0, haul: 0, scout: 0}, master: '', at: 0, story: {crew: {}, parts: {}, sampo: false, end: false, seen: 1}}; }
+export function fresh() { return {stock: {metalli: 60, vesi: 0, kide: 0, energia: 0, osa: 0}, up: {scan: 0, engine: 0, crane: 0, shield: 0, turret: 0}, belt: {}, sites: {}, perks: {fast: 0, haul: 0, scout: 0}, master: '', at: 0, story: {crew: {}, parts: {}, sampo: false, end: false, seen: 1}}; }
 const blank = () => ({mine: 0, radar: 0, lab: 0, pad: 0, mast: 0, focus: '', s: 0});
 export const known = (e, id) => !!e.sites[id];
 export const at = (e, id) => e.sites[id] || null;
@@ -150,7 +152,9 @@ export function build(e, id, mod, ctx) {
   pay(e, nextCost(e, id, mod)); e.sites[id][mod]++; return true;
 }
 export const upCost = (e, k) => cheaper(e, UPGRADES[k].cost[e.up[k]] || null);
-export function blockedUp(e, k) { const n = e.up[k], c = upCost(e, k); if (!c) return 'Valmis'; if (n >= 5 && stage(e) < 3) return STAGE_TEXT[2]; if (n >= 3 && n < 5 && topLab(e) < n - 1) return 'Vaatii laboratorion tason ' + (n - 1); return canPay(e, c) ? '' : 'Raaka-aineet eivät riitä'; }
+// Why the next level is not on sale yet, or ''. The turrets open with the first mast, their last level on Louhi.
+export const laterUp = (e, k) => { const n = e.up[k], s = stage(e); return k === 'turret' ? s < 1 ? STAGE_TEXT[0] : n >= 2 && s < 2 ? STAGE_TEXT[1] : '' : n >= 5 && s < 3 ? STAGE_TEXT[2] : ''; };
+export function blockedUp(e, k) { const n = e.up[k], c = upCost(e, k); if (!c) return 'Valmis'; const later = laterUp(e, k); if (later) return later; if (k !== 'turret' && n >= 3 && n < 5 && topLab(e) < n - 1) return 'Vaatii laboratorion tason ' + (n - 1); return canPay(e, c) ? '' : 'Raaka-aineet eivät riitä'; }
 export function upgrade(e, k) { const c = upCost(e, k); if (blockedUp(e, k)) return false; pay(e, c); e.up[k]++; return true; }
 export const hasOnPlanet = (e, planet, mod) => Object.keys(e.sites).some(id => id.split(':')[0] === String(planet) && e.sites[id][mod] > 0);
 
@@ -197,7 +201,7 @@ export function objective(e, ctx) {
 }
 
 // ---------- Save ----------
-export function pack(e, now) { return {stock: e.stock, up: e.up, sites: e.sites, perks: e.perks, master: e.master, story: e.story, at: now}; }
+export function pack(e, now) { return {stock: e.stock, up: e.up, sites: e.sites, perks: e.perks, master: e.master, story: e.story, belt: e.belt, at: now}; }
 export function unpack(d) {
   const e = fresh(); if (!d || typeof d !== 'object') return e;
   const num = (v, hi, def = 0) => Number.isFinite(v) ? Math.min(hi, Math.max(0, v)) : def, int = (v, hi) => Math.floor(num(v, hi));
@@ -217,5 +221,6 @@ export function unpack(d) {
     for (const k of SHIP_PARTS) if (y.parts && y.parts[k]) e.story.parts[k] = 1;
     e.story.sampo = y.sampo === true && sampoReady(e); e.story.end = y.end === true && sampoReady(e); e.story.seen = Math.max(1, int(y.seen, 9));
   }
+  if (d.belt && typeof d.belt === 'object') for (const k in d.belt) if (/^[0-9]:[01]$/.test(k)) e.belt[k] = num(d.belt[k], 1e15);
   e.at = num(d.at, 1e15); return e;
 }

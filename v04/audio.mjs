@@ -114,6 +114,11 @@ export const RENDER = {
     for (let i = 0; i < n; i++) { const t = i / sr; let s = 0; for (const [f, t0, q, a] of P) if (t > t0) { const u = t - t0; s += Math.sin(6.2832 * f * t + q) * a * (1 - Math.exp(-u * 5)) * Math.exp(-u * 1.1); } d[i] = s * Math.min(1, (n - i) / sr * 3); }
     return norm(d, .55);
   },
+  // Turret: a short heavy thump with a crack on top.
+  gun(sr) {
+    const n = sr * .34 | 0, d = new Float32Array(n); let l = 0, m = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr; p += 6.2832 * (58 + 190 * Math.exp(-t * 42)) / sr; l += (nse() - l) * (.08 + .5 * Math.exp(-t * 60)); m += (l - m) * .25; d[i] = Math.tanh(2.4 * (Math.sin(p) * Math.exp(-t * 16) + l * 2.2 * Math.exp(-t * 26) + m * .9 * Math.exp(-t * 9))) * Math.min(1, t * 2500) * Math.min(1, (n - i) / 400); }
+    return norm(d, .7);
+  },
   // Machinery of a base, heard when close: a slow drill with load knocks.
   drill(sr) {
     const n = sr * 4, f = sr >> 1, d = new Float32Array(n + f); let l = 0, m = 0, k = 0;
@@ -121,7 +126,7 @@ export const RENDER = {
     return norm(loopFold(d, n, f), .7);
   },
 };
-const ONCE = ['ignite', 'boom', 'puff', 'call', 'clang', 'thud', 'servo', 'scan', 'cargo', 'find'];
+const ONCE = ['ignite', 'boom', 'puff', 'call', 'clang', 'thud', 'servo', 'scan', 'cargo', 'find', 'gun'];
 
 let AC = null, master = null, rev = null, on = false, ready = false; const buf = {}, node = {}; let boostG = 0, spool = 0, drive = null, wasBoost = false, wasFast = false, puffT = 0, callT = 12;
 export function init() {

@@ -14,6 +14,8 @@ import * as Z from './story.mjs';
 import * as X from './look.mjs';
 import * as P from './props.mjs';
 import * as C from './fauna.mjs';
+import * as V from './belt.mjs';
+import * as VW from './beltview.mjs';
 const SKY = K.SKY;
 const THREE = window.THREE;
 const $ = id => document.getElementById(id);
@@ -250,7 +252,18 @@ const ALL = {hull: 1, engines: 1, wings: 1, cabin: 1, drive: 1};
 // Puts the chosen ship under the camera; the engine glows move to its nozzles.
 function applyShip() {
   big = B.sampo(state.eco); if (big && !sampoM) sampoM = M.sampo(envMap, U, ALL); const m = big ? sampoM : kiuruM; if (m !== shipM) { ship.remove(shipM); ship.add(m); shipM = m; hullM = m.userData.mats[0]; }
-  shipM.userData.paint(Y.PAINTS[state.mis.paint]); const w = big ? 4.3 : 2.35; engGlow[0].position.set(w, 0, big ? 9.3 : 6.2); engGlow[1].position.set(-w, 0, big ? 9.3 : 6.2); engGlow[2].position.set(0, big ? .2 : 0, big ? 7.1 : 6.2); plasma.scale.set(big ? 9 : 4.5, 3.4, big ? 13 : 9);
+  shipM.userData.paint(Y.PAINTS[state.mis.paint]); const w = big ? 4.3 : 2.35; engGlow[0].position.set(w, 0, big ? 9.3 : 6.2); engGlow[1].position.set(-w, 0, big ? 9.3 : 6.2); engGlow[2].position.set(0, big ? .2 : 0, big ? 7.1 : 6.2); plasma.scale.set(big ? 9 : 4.5, 3.4, big ? 13 : 9); applyTurret();
+}
+// Turrets by level: one on the roof, a second under the belly from level 2.
+let guns = [], gunIx = '';
+function applyTurret() {
+  const n = state.eco.up.turret, ix = n + (big ? 's' : 'k'); if (ix === gunIx) return; gunIx = ix; for (const t of guns) { t.g.parent.remove(t.g); t.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } guns = []; if (!n) return;
+  for (let i = 0; i < (n > 1 ? 2 : 1); i++) { const t = M.turret(n), k = big ? 2.3 : 1.5; t.g.scale.set(k, i ? -k : k, k); t.g.position.set(0, GUN[big ? 1 : 0][i], GUN[big ? 1 : 0][2]); t.under = i > 0; shipM.add(t.g); guns.push(t); }
+}
+const GUN = [[1.12, -.95, -.6], [2.6, -1.4, 1]], gunV = new THREE.Vector3(), gunQ = new THREE.Quaternion();
+function gunsStep(dt) {
+  if (!guns.length || !BF.on) return; gunV.set(BF.ax, BF.ay, BF.az); if (BF.aim < 0 && BF.aimRock < 0) gunV.set(S.f[0], S.f[1], S.f[2]); gunQ.copy(ship.quaternion).conjugate(); gunV.applyQuaternion(gunQ);
+  const yaw = Math.atan2(-gunV.x, -gunV.z), el = Math.asin(Math.max(-1, Math.min(1, gunV.y))), k = Math.min(1, dt * 10); for (let i = 0; i < guns.length; i++) { const t = guns[i]; let d = yaw - t.body.rotation.y; d -= Math.round(d / 6.28319) * 6.28319; t.body.rotation.y += d * k; const e = Math.max(-.12, Math.min(1.35, t.under ? -el : el)); t.guns.rotation.x += (e - t.guns.rotation.x) * k; t.guns.position.z = BF.firing * .16; }
 }
 // Vapour trails from the wingtips: two ribbons through the last positions, rebuilt in place every frame.
 const TN = 40, trails = [0, 1].map(() => {
@@ -501,7 +514,7 @@ function renderSites() {
   for (const s of ks) { const q = B.at(state.eco, s.id), r = el('div', 'site' + (state.site === s.id ? ' sel' : '')), i = el('i'); i.style.background = kcol(s.kind); const d = el('div'), names = ['radar', 'lab', 'pad', 'mast'].filter(m => q[m]).map(m => B.MODULES[m].name.toLowerCase() + (q[m] > 1 ? ' ' + q[m] : '')); if (q.focus) names.unshift(B.FOCUS[q.focus].name.toLowerCase());
     d.append(el('b', '', B.isBase(q) ? B.baseName(s) : B.siteName(s)), el('p', '', G.distLabel(Math.hypot(s.x - S.x, s.z - S.z)) + (q.mine ? ' · ' + Math.round(B.rate(state.eco, q)) + '/min' + (linked.has(s.id) ? ' · lennokit hakevat' : ' · siilo ' + Math.floor(q.s) + '/' + B.MINE[q.mine].cap) : ' · ei kaivosta') + (names.length ? ' · ' + names.join(', ') : '')));
     const b = el('button', '', state.site === s.id ? 'Poista kohde' : 'Kohteeksi'); b.type = 'button'; b.onclick = () => { state = {...state, site: state.site === s.id ? null : s.id, target: null}; goalDirty(); persist(); renderLog(); }; r.append(i, d, b); box.append(r); }
-  const pl = $('planets'); pl.innerHTML = '';
+  const pl = $('planets'); pl.innerHTML = ''; { const b = el('button', beltGo || BF.on ? '' : 'main', BF.on ? 'Asteroidivyö: olet täällä' : beltGo ? 'Asteroidivyö: poista kohde' : 'Asteroidivyö: kohteeksi'); b.type = 'button'; b.disabled = BF.on; b.onclick = () => { beltGo = !beltGo; goalDirty(); renderSites(); }; pl.append(b, el('p', 'small', '100 kilometrin korkeudella: malmia, vanhoja hylkyjä ja omia tehtäviä.')); }
   T.PLANETS.forEach((p, i) => { const ok = B.reachable(state.eco, i), here = i === state.planet, b = el('button', ok && !here ? 'main' : '', here ? p.name + ': olet täällä' : ok ? 'Matkusta: ' + p.name : p.name + (i > 1 ? ': vaatii Louhen maston ja Sampon' : ': vaatii signaalimaston ja lämpökilven')); b.type = 'button'; b.disabled = here || !ok; b.onclick = () => travel(i); pl.append(b); });
 }
 function renderCrew() {
@@ -539,6 +552,7 @@ function loadPlanet() {
   for (const s of siteList) { s.siteName = B.siteName(s); s.baseName = B.baseName(s); s.landLabel = 'Laskeudu: ' + B.KIND[s.kind].name.toLowerCase(); } planStale = true;
   L.setPlanet(state.planet, [...siteList.map(s => ({x: s.x, z: s.z, r: 118})), ...G.landmarksOf(state.planet).map(l => ({x: l.x, z: l.z, r: 70}))]);
   linked = B.links(state.eco, lists); for (const s of siteList) buildSite(s); siteColliders();
+  BF = V.create(state.planet); V.wreckState(BF, state.eco.belt, Date.now()); VW.setField(BF); beltGo = false; spaceT = 45;
 }
 const RAD = {mine: [15, 34], radar: [9, 26], lab: [15, 16], pad: [0, 0], mast: [8, 98], focus: [15, 20], dock: [16, 19]};
 let landCols = 0;
@@ -582,6 +596,7 @@ function revealAt(x, z, range) {
 const pulse = {on: false, r: 0, max: 0};
 function scan() {
   if (mode !== 'fly' || S.scanCd > 0) return;
+  if (BF.on) { S.scanCd = 4; A.play('scan', .9); let n = 0; for (let i = 0; i < V.ORES; i++) if (!BF.rocks[i].gone) { BF.rocks[i].flash = 3; n++; } BF.dirty = true; goalT = 0; note('Malmikiviä jäljellä ' + n + '. Ne välähtävät hetken.', 3); return; }
   if (S.y > B.SCAN_ALT) { note('Liian korkealla. Skanneri toimii alle 20 kilometrissä.', 3); return; }
   S.scanCd = B.perk(state.eco, 'scout', 1) ? 3 : 6; pulse.on = true; pulse.r = 0; pulse.max = B.scanReach(state.eco); U.uPulse.value.set(S.x, S.z, 0, 1); A.play('scan', .9);
   const f = revealAt(S.x, S.z, pulse.max), c = {}; for (const s of f) c[B.KIND[s.kind].name] = (c[B.KIND[s.kind].name] || 0) + 1;
@@ -639,7 +654,7 @@ function endMeteor() { meteor = null; if (meteorM) meteorM.visible = false; }
 // game state changed; twice a second only the nearest candidate is picked, without allocating.
 const GOAL = {on: false, x: 0, y: 0, z: 0, name: '', col: '', lm: null, obj: null}, CAND = []; let goalT = 0, planStale = true, selSite = null, planLm = null, planHome = null;
 function goalDirty() { goalT = 0; planStale = true; }
-function setGoal(x, y, z, name, col, lm) { GOAL.on = true; GOAL.x = x; GOAL.y = y; GOAL.z = z; GOAL.name = name; GOAL.col = col; GOAL.lm = lm; }
+function setGoal(x, y, z, name, col, lm) { GOAL.on = true; GOAL.x = x; GOAL.y = y; GOAL.z = z; GOAL.name = name; GOAL.col = col; GOAL.lm = lm; GOAL.flat = false; }
 function goalLandmark(l) { setGoal(l.x, G.markerY(l, T.ground(l.x, l.z)), l.z, G.isFound(state, l.id) ? l.name : 'Tuntematon merkki', '#ffd27a', l); }
 function goalSite(s) { setGoal(s.x, s.h + 30, s.z, B.isBase(state.eco.sites[s.id]) ? s.baseName : s.siteName, kcol(s.kind), null); }
 function planGoal() {
@@ -661,6 +676,7 @@ function planGoal() {
 }
 function goalStep(dt) {
   goalT -= dt; if (goalT > 0) return; goalT = .5; if (planStale) planGoal(); GOAL.on = false;
+  if (BF.on || beltGo) { beltGoal(); return; }
   if (meteor && meteor.hit) { setGoal(meteor.x, meteor.y + 20, meteor.z, meteor.label, '#ff9a52', null); return; }
   if (selSite) { goalSite(selSite); return; }
   if (!state.target) {
@@ -668,6 +684,37 @@ function goalStep(dt) {
     if (b) { goalSite(b); return; } if (planHome) { setGoal(planHome.x, planHome.y, planHome.z, planHome.name, planHome.col, null); return; } if (planLm) { goalLandmark(planLm); return; }
   }
   const l = G.nextTarget(state, S.x, S.z); if (l && (state.target || !lone)) goalLandmark(l);
+}
+// ---------- The asteroid belt (rules in belt.mjs, drawing in beltview.mjs) ----------
+let BF = null, beltGo = false, spaceT = 45, lootT = 0, wreckIx = -1; const LOOTED = [0, 0, 0, 0, 0], HAUL = [0, 0, 0, 0], PUSH = [0, 0, 0], ORE = ['Metallikivi', 'Jääkivi', 'Kidekivi', 'Energiakivi'];
+const half = () => big ? 13 : 8, turrets = () => state.eco.up.turret;
+function beltGoal() {
+  if (!BF.on) { setGoal(V.AT.x, V.AT.y, V.AT.z, 'Asteroidivyö', '#ffb45a', null); GOAL.flat = true; return; }
+  if (BF.raid) return; let k = -1, w = -1, b = 1e18; const x = S.x - V.AT.x, y = S.y - V.AT.y, z = S.z - V.AT.z;
+  for (let i = 0; i < BF.wrecks.length; i++) { const q = BF.wrecks[i]; if (q.done) continue; const d = (q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2; if (d < b) { b = d; w = i; } }
+  if (turrets()) { b = Math.min(b, 3000 * 3000); for (let i = 0; i < V.ORES; i++) { const q = BF.rocks[i]; if (q.gone) continue; const dx = q.x - x, dy = q.y - y, dz = q.z - z, d = i === BF.aimRock ? 0 : (dx * dx + dy * dy + dz * dz) * (dx * S.f[0] + dy * S.f[1] + dz * S.f[2] < 0 ? 6 : 1); if (d < b) { b = d; k = i; } } }
+  if (k >= 0) { const q = BF.rocks[k]; setGoal(V.AT.x + q.x, V.AT.y + q.y, V.AT.z + q.z, ORE[q.ore - 1], kcol(V.KINDS[q.ore - 1]), null); }
+  else if (w >= 0) { const q = BF.wrecks[w]; setGoal(V.AT.x + q.x, V.AT.y + q.y, V.AT.z + q.z, 'Vanha hylky', '#c9a4ff', null); } else return;
+  GOAL.flat = true;
+}
+function beltStep(dt) {
+  if (S.y < 30000 && !BF.on) return; if (BF.on && V.collide(BF, S, half(), PUSH)) { S.x = PUSH[0]; S.y = PUSH[1]; S.z = PUSH[2]; bump(); }
+  V.step(BF, S, turrets(), half(), dt, !!mis || cardOpen); for (let i = 0; i < BF.evN; i++) beltEvent(BF.ev[i]); wreckIx = -1; if (BF.on) for (let i = 0; i < 2; i++) if (!BF.wrecks[i].done && BF.wrecks[i].scan > 0) wreckIx = i;
+  if (lootT > 0 && (lootT -= dt) <= 0) for (let i = 0; i < 5; i++) if (LOOTED[i]) { gain(i < 4 ? V.KINDS[i] : 'osa', LOOTED[i]); LOOTED[i] = 0; }
+}
+function beltEvent(e) {
+  const id = e.id;
+  if (id === 'fire') A.play('gun', .5, turrets() > 2 ? .85 : 1); else if (id === 'shot') A.play('gun', .22, 1.7);
+  else if (id === 'loot') { const k = e.a, n = e.b; if (k < 4) { state.eco.stock[V.KINDS[k]] += n; HAUL[k] += n; } else { state.eco.stock.osa += n; goalDirty(); } LOOTED[k] += n; if (lootT <= 0) A.play('cargo', .6, 1.2); lootT = .5; }
+  else if (id === 'boom') { const q = e.b ? BF.drones[e.a] : BF.rocks[e.a]; VW.burst(q.x, q.y, q.z, !e.b); A.play('boom', e.b ? .8 : .65, e.b ? 1.25 : .9); S.shake = Math.max(S.shake, .25); goalT = 0; }
+  else if (id === 'hit') { A.play('thud', .9, 1.2); A.play('clang', .35, .8); S.shake = .9; S.flash = .5; if (e.a > 0 && e.a < 3) note('Kilpi heikkenee, käänny!', 1.5); }
+  else if (id === 'cargo') { A.play('clang', .5, .7); note('Rahtilaivaan osui!', 1.5); }
+  else if (id === 'raid') { A.play('call', .9, .6); note('Vartijoita tulossa! Lennä kaarretta, tykit ampuvat itse.', 3.5); goalT = 0; }
+  else if (id === 'won') { A.play('find', .8, 1.1); if (!mis) note('Hyökkäys torjuttu! Kerää saalis.', 3); } else if (id === 'left') { if (!mis) note('Vartijat luovuttivat.', 3); }
+  else if (id === 'lost') { let lost = 0; for (let k = 0; k < 4; k++) { const n = Math.min(Math.floor(HAUL[k] * .3), Math.floor(state.eco.stock[V.KINDS[k]])); state.eco.stock[V.KINDS[k]] -= n; HAUL[k] -= n; lost += n; } A.play('servo', .7, .5); if (!mis) note(lost ? 'Kilpi petti. Vartijat veivät osan tämän reissun lastista.' : 'Kilpi petti. Vartijat vetäytyivät.', 4); }
+  else if (id === 'enter') { beltGo = false; goalT = 0; hideOffer(); V.wreckState(BF, state.eco.belt, Date.now()); for (let k = 0; k < 4; k++) HAUL[k] = 0; let left = 0; for (let i = 0; i < V.ORES; i++) if (!BF.rocks[i].gone) left++; if (left < 12) V.restock(BF); note(turrets() ? 'Asteroidivyö. Lennä hehkuvien malmikivien luo, tykit ampuvat itse.' : B.advanced(state.eco) ? 'Asteroidivyö. Hylyistä löytyy osia. Tykkitornin saat laboratoriosta.' : 'Asteroidivyö. Hylyistä löytyy osia. Tykkitornit aukeavat ensimmäisen maston jälkeen.', 6); A.play('find', .5, .8); }
+  else if (id === 'leave') { goalT = 0; if (offer && offer.space) hideOffer(); persist(); }
+  else if (id === 'wreck') { const k = state.planet + ':' + e.a, first = !state.eco.belt[k]; state.eco.belt[k] = Date.now(); const n = first ? 4 : 2, m = V.KINDS[(state.planet + e.a * 2) % 4]; state.eco.stock.osa += n; state.eco.stock[m] += 80; gain('osa', n); gain(m, 80); goalDirty(); chime(); persist(); if (first) showCard('Vanha hylky', V.LOGS[state.planet][e.a], 'Löytö avaruudesta'); else note('Hylystä löytyi vielä ' + n + ' osaa.', 4); }
 }
 // The story: the goal line, the chapter cards and the flights that lead to each lost member.
 let storyAt = null, storyT = 0, lone = false;
@@ -702,17 +749,19 @@ function hideOffer() { offer = null; $('offer').hidden = true; }
 function showOffer() {
   if (offerIx >= offerList.length) reroll(); if (offersStale()) makeOffers(); if (!offerList.length) { offerT = 20; return; } if (offerList[offerIx].type === lastOffer && offerIx + 1 < offerList.length) offerIx++; const o = offerList[offerIx++]; lastOffer = o.type; offerShow = 16; putOffer(o);
 }
+const kindOf = o => (o.space ? V.TYPES : Y.TYPES)[o.type];
 function putOffer(o) {
   offer = o; $('ofB').hidden = !o.story; $('ofB').textContent = o.story ? o.brief : '';
-  $('ofT').textContent = offer.name; $('ofT').style.color = offer.col; $('ofP').textContent = Y.TYPES[offer.type].what; $('ofM').textContent = Y.modText(offer); $('ofM').hidden = !offer.mod; $('ofI').textContent = G.distLabel(Math.hypot(offer.x - S.x, offer.z - S.z)); $('offer').hidden = false; A.play('scan', .35, 1.5);
+  $('ofT').textContent = offer.name; $('ofT').style.color = offer.col; $('ofP').textContent = kindOf(offer).what; $('ofM').textContent = Y.modText(offer); $('ofM').hidden = !offer.mod; $('ofI').textContent = offer.space ? 'Vyöllä' : G.distLabel(Math.hypot(offer.x - S.x, offer.z - S.z)); $('offer').hidden = false; A.play('scan', .35, 1.5);
 }
 function startMission(o) {
-  hideOffer(); clearMission(); $('log').hidden = true; mis = Y.start(o, state.mis, misEnv(), S); missX = S.x; missY = S.y; missZ = S.z; misHud = 0; note(o.mod ? Y.modText(o) : Y.TYPES[o.type].what, 6); beepT = 0; A.play('find', .5, 1.4);
+  hideOffer(); clearMission(); $('log').hidden = true; mis = o.space ? V.start(BF, o, S, turrets()) : Y.start(o, state.mis, misEnv(), S); missX = S.x; missY = S.y; missZ = S.z; misHud = 0; note(o.mod ? Y.modText(o) : kindOf(o).what, 6); beepT = 0; A.play('find', .5, 1.4);
   if (S.landed) takeoff(); buildMission();
 }
 function clearMission() { mis = null; for (const k in MV) MV[k].visible = false; $('mis').hidden = true; }
-function dropMission() { if (!mis) return; if (mis.story) storyT = 45; Y.remember(state.mis, mis.type); offerList = []; offerT = pause(); clearMission(); persist(); }
-$('ofY').addEventListener('click', () => { if (offer) startMission(offer); }); $('ofN').addEventListener('click', () => { if (offer && offer.story) storyT = 90; else offerT = pause(); hideOffer(); }); $('misX').addEventListener('click', dropMission);
+const nextOffer = m => { if (m && m.space) spaceT = 100 + Math.random() * 60; else offerT = pause(); };
+function dropMission() { if (!mis) return; if (mis.space) { V.abort(BF); nextOffer(mis); clearMission(); persist(); return; } if (mis.story) storyT = 45; Y.remember(state.mis, mis.type); offerList = []; offerT = pause(); clearMission(); persist(); }
+$('ofY').addEventListener('click', () => { if (offer) startMission(offer); }); $('ofN').addEventListener('click', () => { if (offer && offer.story) storyT = 90; else nextOffer(offer); hideOffer(); }); $('misX').addEventListener('click', dropMission);
 // Everything a mission shows is built once and reused.
 const MV = {}; let gateM, capM, spotM, whaleM, waveM, orbGeo, linkGeo;
 {
@@ -744,6 +793,8 @@ function buildMission() {
 }
 function misStep(dt) {
   if (resT > 0) { resT -= dt; if (resT <= 0) $('result').hidden = true; }
+  if (!mis && BF.on) { if (offer) { offerShow -= dt; if (offerShow <= 0) { nextOffer(offer); hideOffer(); } } else if (!BF.raid && (spaceT -= dt) <= 0) { offerShow = 16; putOffer(V.offer(BF, turrets(), Math.random())); } return; }
+  if (mis && mis.space) { const e = V.mission(BF, mis, S, dt); if (e === 'mark') { A.play('cargo', .8, .9 + mis.n * .1); note('Mittaus ' + mis.n + '/' + mis.total, 1.5); } else if (e) endMission(); return; }
   if (!mis) { if (S.y > 12000 || S.landed || S.auto || S.rise) return; if (offer) { offerShow -= dt; if (offerShow <= 0) { if (offer.story) storyT = 60; else offerT = pause(); hideOffer(); } } else { storyStep(dt); if (offer) return; offerT -= dt; if (offerT <= 0) showOffer(); } return; }
   // Gates that turn out to stand inside a rock tower move above it.
   if (mis.gates) for (let i = mis.n; i < mis.total && i < mis.n + 4; i++) { const q = mis.gates[i]; if (!q.checked && Math.hypot(q.x - S.x, q.z - S.z) < 1800) { q.checked = true; const h = L.rockTop(q.x, q.z); if (h) { q.y = Math.max(q.y, T.ground(q.x, q.z) + h + 50); if (i === mis.n) mis.ty = q.y; } } }
@@ -772,11 +823,12 @@ function misEvent(ev) {
   else endMission();
 }
 function endMission() {
-  const m = mis, q = Y.reward(state.mis, m, B.KINDS, B.missionPay(state.eco)); clearMission(); offerList = []; offerT = pause(); storyT = m.stars ? 14 : 5; const lines = [];
+  const m = mis, q = Y.reward(state.mis, m, B.KINDS, B.missionPay(state.eco)); clearMission(); offerList = []; nextOffer(m); storyT = m.stars ? 14 : 5; const lines = [];
   if (m.stars) { state.eco.stock[q.kind] += q.n; gain(q.kind, q.n); A.play('find', .9, m.stars > 2 ? 1.1 : 1); state.eco.stock.osa += q.parts; setTimeout(() => gain('osa', q.parts), 500); goalDirty(); if (m.story) storyWon(m); } else A.play('servo', .7, .5);
   if (m.type === 'race') lines.push(m.score >= 0 ? 'Voitit ' + m.score.toFixed(1).replace('.', ',') + ' sekunnilla.' : m.stars ? 'Kilpailija ehti ' + (-m.score).toFixed(1).replace('.', ',') + ' s ennen sinua.' : ''); if (m.type === 'trail') lines.push('Valoja ' + m.ok + '/' + m.total + '.'); if (m.type === 'photo') lines.push('Kuvia ' + m.ok + '/' + m.total + (m.stars ? ', aika ' + Y.clock(m.t) : '') + '.'); if (m.type === 'low' && m.stars) lines.push('Tutkan näkyvissä ' + Math.round(m.seen) + ' s.'); if ((m.type === 'chase' || m.type === 'search') && m.stars) lines.push('Aika ' + Y.clock(m.t) + '.'); if (m.dents) lines.push('Kolhuja ' + m.dents + '.'); if (m.stars && m.mod) lines.push(Y.MODS[m.mod].name + ': palkkio ×' + String(m.mul).replace('.', ',') + '.');
   if (m.type === 'gates' && m.stars) { lines.push('Aika ' + Y.clock(m.score) + (m.stars < 3 ? ', kolme tähteä ' + Y.clock(m.gold) : '')); } if (m.type === 'catch') lines.push('Kapseleita ' + m.ok + '/' + m.total); if (m.type === 'drop') lines.push('Pisteet ' + m.ok + '/' + m.total * 3); if (m.type === 'whale' && m.stars) lines.push('Aika ' + Y.clock(m.t) + (m.hits ? ', osumia ' + m.hits : ', ei yhtään osumaa') + '.');
-  if (!m.stars) lines.push(m.cap < 1 ? 'Kuorma hajosi.' : m.type === 'race' ? 'Kilpailija ehti liian kauas.' : m.type === 'low' && m.alarm >= 1 ? 'Tutka huomasi sinut.' : m.type === 'gates' ? 'Liikaa ohi menneitä portteja tai aika loppui.' : m.story ? 'Tällä kertaa ei onnistunut. Voit yrittää heti uudelleen.' : 'Tällä kertaa ei onnistunut. Uusi tehtävä tulee pian.'); if (q.crew) lines.push(q.crew + ' liittyi miehistöön: kaivokset tuottavat 5 % enemmän.'); if (q.rankUp) lines.push('Uusi arvo: ' + Y.RANKS[Y.rank(state.mis)].name + '. Uusi maalaus löytyy Tehtävät-välilehdeltä.');
+  if (m.space) { if (m.stars && (m.type === 'dig' || m.type === 'wreck')) lines.push('Aika ' + Y.clock(m.t) + '.'); if (m.type === 'escort' && m.stars) lines.push('Rahtilaiva pääsi perille, runko ' + Math.round(m.ship.hp / V.HULL * 100) + ' %.'); if (m.type === 'hunt' && m.stars) lines.push('Kilpeä jäi ' + m.score + '/10.'); }
+  if (!m.stars) lines.push(m.type === 'escort' ? 'Rahtilaiva joutui kääntymään takaisin.' : m.cap < 1 ? 'Kuorma hajosi.' : m.type === 'race' ? 'Kilpailija ehti liian kauas.' : m.type === 'low' && m.alarm >= 1 ? 'Tutka huomasi sinut.' : m.type === 'gates' ? 'Liikaa ohi menneitä portteja tai aika loppui.' : m.story ? 'Tällä kertaa ei onnistunut. Voit yrittää heti uudelleen.' : 'Tällä kertaa ei onnistunut. Uusi tehtävä tulee pian.'); if (q.crew) lines.push(q.crew + ' liittyi miehistöön: kaivokset tuottavat 5 % enemmän.'); if (q.rankUp) lines.push('Uusi arvo: ' + Y.RANKS[Y.rank(state.mis)].name + '. Uusi maalaus löytyy Tehtävät-välilehdeltä.');
   $('rsS').textContent = Y.starText(m.stars); $('rsT').textContent = m.name; $('rsP').textContent = lines.join(' '); $('result').hidden = false; resT = q.rankUp || q.crew ? 8 : 5; persist();
 }
 // Landing help for a rescue: the wreck, then the plate of the nearest base.
@@ -798,10 +850,14 @@ function misDraw() {
   if (mis.rival) { const r = mis.rival, wait = !mis.n; putAt(MV.rival, r.x - (wait ? 95 * mis.gates[0].nz : 0), r.y + (wait ? Math.sin(t * 1.4) * 3 : 0), r.z + (wait ? 95 * mis.gates[0].nx : 0)); MV.rival.rotation.set(r.pitch, r.h, r.bank); rivalM.userData.step(.016, wait ? .15 : .9, wait ? 0 : .4, -r.bank, r.pitch, wait ? 0 : .8, wait ? 1 : 0, false); }
   if (mis.probe) { const w = mis.probe; putAt(MV.probe, w.x, w.y, w.z); MV.probe.rotation.order = 'YXZ'; MV.probe.rotation.set(w.pitch, w.h, w.bank); MV.probe.children[1].material.opacity = mis.near ? pulse : .35; MV.link.visible = !!mis.near; if (mis.near) { const a = linkGeo.attributes.position; a.array[0] = MV.probe.position.x; a.array[1] = MV.probe.position.y; a.array[2] = MV.probe.position.z; a.array[3] = ship.position.x; a.array[4] = ship.position.y; a.array[5] = ship.position.z; a.needsUpdate = true; } }
 }
+const shieldText = () => 'kilpi ' + '▮'.repeat(Math.max(0, BF.shield)) + '▯'.repeat(V.SHIELD - Math.max(0, BF.shield));
 function misBar(dt) {
-  const show = !!mis; if ($('mis').hidden === show) $('mis').hidden = !show; if (!mis) return; MG.x = mis.tx; MG.y = mis.ty; MG.z = mis.tz; MG.name = mis.label; MG.col = mis.col; misHud -= dt; if (misHud > 0) return; misHud = .2;
+  const show = !!mis || BF.raid > 0; if ($('mis').hidden === show) $('mis').hidden = !show; if (!show) return; if ($('misX').hidden === !!mis) $('misX').hidden = !mis;
+  if (!mis) { misHud -= dt; if (misHud > 0) return; misHud = .2; txt($('misT'), 'Vartijoita ' + BF.alive + ' · ' + shieldText()); txt($('misP'), Y.clock(V.RAID_TIME - BF.raid)); return; }
+  MG.x = mis.tx; MG.y = mis.ty; MG.z = mis.tz; MG.name = mis.label; MG.col = mis.col; misHud -= dt; if (misHud > 0) return; misHud = .2;
   let a = mis.label, b = Y.clock(Y.timeLeft(mis));
-  if (mis.rival) { const g = mis.gates[Math.min(mis.n, mis.total - 1)], s = (g.d - Math.hypot(g.x - S.x, g.y - S.y, g.z - S.z) - mis.rival.s) / mis.rival.pace; b = !mis.n ? 'Lennä portista' : s >= 0 ? 'edellä ' + s.toFixed(1).replace('.', ',') + ' s' : 'jäljessä ' + (-s).toFixed(1).replace('.', ',') + ' s'; }
+  if (mis.space) { if (BF.raid && mis.type !== 'escort') a = 'Vartijoita ' + BF.alive + ' · ' + shieldText(); }
+  else if (mis.rival) { const g = mis.gates[Math.min(mis.n, mis.total - 1)], s = (g.d - Math.hypot(g.x - S.x, g.y - S.y, g.z - S.z) - mis.rival.s) / mis.rival.pace; b = !mis.n ? 'Lennä portista' : s >= 0 ? 'edellä ' + s.toFixed(1).replace('.', ',') + ' s' : 'jäljessä ' + (-s).toFixed(1).replace('.', ',') + ' s'; }
   else if (mis.type === 'trail') { a = 'Valoja ' + mis.ok + '/' + mis.total; if (!mis.n) b = 'Lennä nauhaan'; }
   else if (mis.type === 'chase' && mis.phase) { a = 'Yhteys ' + Math.round(mis.score * 100) + ' %' + (mis.near ? '' : ', lähemmäs!'); }
   else if (mis.type === 'search' && mis.phase) a = 'Signaali ' + Math.round(mis.score * 100) + ' %';
@@ -814,7 +870,9 @@ function misBar(dt) {
 const applyPaint = applyShip;
 function renderMissions() {
   const p = state.mis, r0 = Y.rank(p), nx = Y.RANKS[r0 + 1], box = $('misList'); $('rankT').textContent = Y.RANKS[r0].name + ' · ' + p.xp + ' ★'; $('rankP').textContent = (nx ? 'Seuraava arvo ' + nx.name + ': ' + (nx.at - p.xp) + ' ★ puuttuu.' : 'Ylin arvo saavutettu.') + (p.crew ? ' Miehistö ' + p.crew + ' (kaivokset +' + Math.round((Y.boost(p) - 1) * 100) + ' %): ' + Array.from({length: p.crew}, (_, i) => Y.crewName(i).split(',')[0]).join(', ') + '.' : ' Pelasta lentäjiä, niin saat miehistön, joka tehostaa kaivoksia.');
-  box.innerHTML = ''; if (S.y > 12000) box.append(el('p', 'small', 'Lennä alle 12 kilometriin, niin tehtävät tulevat näkyviin.'));
+  box.innerHTML = '';
+  if (BF.on) for (const t of turrets() ? V.ORDER : ['wreck']) { const D = V.TYPES[t], e = el('div', 'site'), i = el('i'), d = el('div'), b = el('button', 'main', 'Aloita'); i.style.background = D.col; d.append(el('b', '', D.name), el('p', 'say', D.say), el('p', '', D.what + (p.best[t] ? ' · paras ' + Y.starText(p.best[t]) : ''))); b.type = 'button'; b.disabled = !!mis; b.onclick = () => startMission(V.offer(BF, turrets(), 0, t)); e.append(i, d, b); box.append(e); }
+  else if (S.y > 12000) box.append(el('p', 'small', 'Lennä alle 12 kilometriin, niin tehtävät tulevat näkyviin.'));
   else { if (offersStale()) makeOffers(); const st = Z.seek(state.eco, state.planet), so = st && Z.offer(state.eco, st.id, misEnv()); for (const o of so ? [so, ...offerList] : offerList) { const e = el('div', 'site' + (o.story ? ' sel' : '')), i = el('i'), d = el('div'), b = el('button', 'main', 'Aloita'); if (o.story) d.append(el('p', 'kicker', 'Tarina · ' + st.name)); i.style.background = o.col; d.append(el('b', '', o.name), el('p', 'say', o.brief), el('p', '', Y.TYPES[o.type].what)); if (o.mod) d.append(el('p', 'modl', Y.modText(o) + ' Palkkio ×' + String(Y.MODS[o.mod].mul).replace('.', ',') + '.')); d.append(el('p', '', G.distLabel(Math.hypot(o.x - S.x, o.z - S.z)) + (p.best[o.type] ? ' · paras ' + Y.starText(p.best[o.type]) : ''))); b.type = 'button'; b.onclick = () => startMission(o); e.append(i, d, b); box.append(e); } if (!offerList.length) box.append(el('p', 'small', 'Tässä ei ole tehtäviä. Lennä mantereen ylle.')); const b = el('button', '', 'Arvo uudet tehtävät'); b.type = 'button'; b.onclick = () => { reroll(); hideOffer(); renderMissions(); }; box.append(b); }
   const pb = $('paints'); pb.innerHTML = ''; Y.PAINTS.forEach((q, i) => { const ok = i <= r0, b = el('button', p.paint === i ? 'on' : '', ok ? q.name : q.name + ' (' + Y.RANKS[i].name + ')'); b.type = 'button'; b.disabled = !ok; b.onclick = () => { p.paint = i; applyPaint(); persist(); renderMissions(); }; pb.append(b); });
 }
@@ -824,15 +882,15 @@ const chips = {}; for (const k of [...B.KINDS, 'osa']) { const d = document.crea
 let act1 = '', act2 = '';
 function actionsHud() {
   for (const k in chips) txt(chips[k], cap0(state.eco.stock[k]));
-  const hideGoal = !!(mis || offer); if ($('goal').hidden !== hideGoal) $('goal').hidden = hideGoal;
+  const hideGoal = !!(mis || offer || BF.raid); if ($('goal').hidden !== hideGoal) $('goal').hidden = hideGoal;
   let a = '', b = ''; const n = S.near;
-  if (S.auto) a = 'stop'; else if (mis && mis.site && !S.landed && Math.hypot(mis.tx - S.x, mis.tz - S.z) < 6000) a = 'mis'; else if (mis && mis.type === 'drop' && !S.landed) a = mis.crate.on ? '' : 'drop'; else if (S.rise || mis && !S.landed) a = ''; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land'; else if (INFO.agl < 1000 && S.speed < 500) a = 'here';
-  const la = a === 'land' ? n.landLabel : a === 'here' ? 'Laskeudu tähän' : a === 'mis' ? (mis.type === 'courier' ? (mis.phase ? 'Laskeudu perille' : 'Laskeudu lastille') : mis.phase ? 'Laskeudu tukikohtaan' : 'Laskeudu hätäpaikalle') : a === 'drop' ? 'PUDOTA' : a;
+  if (S.auto) a = 'stop'; else if (mis && mis.site && !S.landed && Math.hypot(mis.tx - S.x, mis.tz - S.z) < 6000) a = 'mis'; else if (mis && mis.type === 'drop' && !S.landed) a = mis.crate.on ? '' : 'drop'; else if (S.rise || mis && !S.landed) a = ''; else if (S.landed) { b = 'up'; if (n && S.nearD < 260) a = 'build'; } else if (n && S.nearD < 6000 && S.y - n.h < 4500) a = 'land'; else if (INFO.agl < 1000 && S.speed < 500) a = 'here'; else if (S.y > 30000 && !BF.on && !beltGo && !mis) a = 'belt';
+  const la = a === 'land' ? n.landLabel : a === 'here' ? 'Laskeudu tähän' : a === 'mis' ? (mis.type === 'courier' ? (mis.phase ? 'Laskeudu perille' : 'Laskeudu lastille') : mis.phase ? 'Laskeudu tukikohtaan' : 'Laskeudu hätäpaikalle') : a === 'drop' ? 'PUDOTA' : a === 'belt' ? 'Asteroidivyölle' : a;
   if (la !== act1) { act1 = la; const e = $('act'); e.hidden = !a; e.dataset.a = a; e.textContent = a === 'stop' ? 'Keskeytä lasku' : a === 'build' ? 'Rakenna' : la; e.classList.toggle('main', a === 'build' || a === 'land' || a === 'mis' || a === 'drop'); }
   if (b !== act2) { act2 = b; $('act2').hidden = !b; }
   txt($('scan'), S.scanCd > 0 ? String(Math.ceil(S.scanCd)) : 'SKANNAA'); $('scan').classList.toggle('cd', S.scanCd > 0);
 }
-$('act').addEventListener('click', e => { const a = e.currentTarget.dataset.a; if (a === 'land') autoland(); else if (a === 'here') landHere(); else if (a === 'mis') misLand(); else if (a === 'drop') { if (Y.release(mis, S)) A.play('servo', .7, 1.4); } else if (a === 'stop') dropAuto(); else if (a === 'build') openBase(); });
+$('act').addEventListener('click', e => { const a = e.currentTarget.dataset.a; if (a === 'land') autoland(); else if (a === 'here') landHere(); else if (a === 'mis') misLand(); else if (a === 'drop') { if (Y.release(mis, S)) A.play('servo', .7, 1.4); } else if (a === 'belt') { beltGo = true; goalT = 0; note('Merkki näyttää suunnan asteroidivyölle.', 3); } else if (a === 'stop') dropAuto(); else if (a === 'build') openBase(); });
 $('act2').addEventListener('click', takeoff);
 function dropAuto() { if (!S.auto) return; S.auto = null; S.thr = Math.max(.3, S.thr); S.speed = Math.max(60, S.speed); }
 
@@ -864,12 +922,12 @@ function renderBase() {
     for (const f in B.FOCUS) { const on = q.focus === f, r = card(B.FOCUS[f].name, B.FOCUS[f].what, on ? ' has' : ''); if (on) r.append(el('small', 'ok', 'Valittu')); else buy(r, B.FOCUS_COST, B.blockedFocus(e, s.id, f), q.focus ? 'Vaihda tähän' : 'Valitse', () => { if (B.setFocus(e, s.id, f)) { buildSite(s, 'focus'); siteColliders(); bought(); note(B.FOCUS[f].name + ' valmistuu.', 3); closeBase(); } }); box.append(r); }
   }
   if (baseTab === 'sampo') {
-    const n = B.SHIP_PARTS.filter(k => e.story.parts[k]).length; box.append(el('p', 'small', n < 5 ? 'Alus, jolla Kuuran miehistö tuodaan kotiin. Valmiina ' + n + '/5. Osia saat jokaisesta onnistuneesta tehtävästä.' : 'Sampo on valmis. Valitse, kummalla aluksella lennät.'));
+    const n = B.SHIP_PARTS.filter(k => e.story.parts[k]).length; box.append(el('p', 'small', n < 5 ? 'Alus, jolla Kuuran miehistö tuodaan kotiin. Valmiina ' + n + '/5. Osia saat jokaisesta onnistuneesta tehtävästä ja asteroidivyön hylyistä.' : 'Sampo on valmis. Valitse, kummalla aluksella lennät.'));
     if (n === 5) for (const id in Z.SHIPS) { const on = (id === 'sampo') === B.sampo(e), r = card(Z.SHIPS[id].name, Z.SHIPS[id].what, on ? ' has' : ''); if (on) r.append(el('small', 'ok', 'Lennät tällä')); else buy(r, null, '', 'Vaihda tähän', () => swapShip(id)); box.append(r); }
     for (const k of B.SHIP_PARTS) { const on = e.story.parts[k], r = card(Z.PARTS[k].name, Z.PARTS[k].what, on ? ' has' : ''); if (on) r.append(el('small', 'ok', 'Valmis')); else buy(r, Z.PARTS[k].cost, Z.blockedPart(e, k), 'Rakenna', () => { if (!Z.buildPart(e, k)) return; rebuildSlip(); bought(); note('Sampo: ' + Z.PARTS[k].name.toLowerCase() + ' valmistuu.', 4); closeBase(); }); if (n < 5) box.append(r); }
   }
   if (baseTab === 'ship') {
-    for (const k in B.UPGRADES) { const D = B.UPGRADES[k], n = e.up[k], c = B.upCost(e, k), why = B.blockedUp(e, k), later = n >= 3 && !adv || n >= 5 && B.stage(e) < 3, r = card(D.name + ' ' + (k === 'shield' ? '' : n), D.what + ': ' + D.unit(D.val[n]) + (c && !later ? ' → ' + D.unit(D.val[n + 1]) : ''), n ? ' has' : ''); if (c && !later) buy(r, c, why, 'Paranna', () => { if (B.upgrade(e, k)) bought(); }); else r.append(el('small', 'ok', later ? B.STAGE_TEXT[adv ? 2 : 0] : 'Valmis')); box.append(r); }
+    for (const k in B.UPGRADES) { const D = B.UPGRADES[k], n = e.up[k], c = B.upCost(e, k), why = B.blockedUp(e, k), later = B.laterUp(e, k) || (k !== 'turret' && n >= 3 && !adv ? B.STAGE_TEXT[0] : ''), r = card(D.name + ' ' + (k === 'shield' || !n && k === 'turret' ? '' : n), D.what + ': ' + D.unit(D.val[n]) + (c && !later ? ' → ' + D.unit(D.val[n + 1]) : ''), n ? ' has' : ''); if (c && !later) buy(r, c, why, 'Paranna', () => { if (B.upgrade(e, k)) { applyTurret(); bought(); } }); else r.append(el('small', 'ok', later || 'Valmis')); box.append(r); }
     box.append(el('h2', '', 'Aluksen haarat'), el('p', 'small', adv ? 'Kaksi ensimmäistä askelta voi hankkia joka haarasta. Mestaruuksia on käytössä yksi kerrallaan.' : 'Haarat avautuvat ensimmäisen signaalimaston jälkeen.'));
     for (const b in B.PERKS) { box.append(el('h3', 'br ' + b, B.BRANCH[b].name + ': ' + B.BRANCH[b].what.toLowerCase())); B.PERKS[b].forEach((P0, i) => { const on = B.perk(e, b, i + 1), r = card((i + 1) + '. ' + P0.name, P0.what, on ? ' has' : ''); if (on) r.append(el('small', 'ok', 'Käytössä')); else if (!adv) r.append(el('small', 'ok', 'Lukittu')); else buy(r, B.perkCost(e, b, i + 1), B.blockedPerk(e, b, i + 1), 'Hanki', () => { if (B.buyPerk(e, b, i + 1)) { applyKit(); bought(); } }); box.append(r); }); }
   }
@@ -932,9 +990,9 @@ function fly(dt) {
   } else if (S.rise) {
     S.hover = 1; S.heat = 0; S.bank *= .95; if (push > .15) S.exit = S.yaw; if (F.riseStep(S, S.rise, push > .15 ? sx : Math.max(-1.4, Math.min(1.4, (S.yaw - S.exit) * 2.5)), dt)) { S.rise = 0; S.speed = 70; } agl = S.y - gH; $('warn').hidden = true;
   } else {
-    const vmax = G.maxSpeed(Math.max(S.y, 0), boost, eng), target = S.thr * vmax;
+    const near = S.y > 60000 ? V.dist(S) : 1e9, vfree = G.maxSpeed(Math.max(S.y, 0), boost, eng), vmax = near < 45000 ? V.limit(near, vfree, eng) * (boost && near < V.EDGE ? 1.3 : 1) : vfree, target = S.thr * vmax;
     if (S.speed < target) S.speed = Math.min(target, S.speed + (60 + vmax * .45) * (B.perk(state.eco, 'fast', 3) ? 2 : 1) * dt);
-    else S.speed = Math.max(target, S.speed - (S.speed > vmax ? Math.max(90, S.speed * .05) : Math.max(220, S.speed * .3)) * dt);
+    else S.speed = Math.max(target, S.speed - (S.speed > vmax ? near < 45000 ? Math.max(200, S.speed * .4) : Math.max(90, S.speed * .05) : Math.max(220, S.speed * .3)) * dt);
     S.heat += (G.heating(S.y, S.speed, S.pitch, boost, eng) - S.heat) * Math.min(1, dt * 3);
     const idle = S.thr === 0 && !boost && agl < 3000; if (!idle) S.sink = 0;
     if (idle && push < .1) F.face(S, S.yaw, .03, 1.3, dt); else F.steer(S, sx, up, dt, (S.y > 30000 ? .75 : 1) * (B.perk(state.eco, 'fast', 1) ? 1.25 : 1) * (big ? .82 : 1));
@@ -983,7 +1041,7 @@ function fly(dt) {
   }
   if (S.scanCd > 0) S.scanCd = Math.max(0, S.scanCd - dt);
   if (pulse.on) { pulse.r += dt * Math.max(1500, pulse.r * 1.6); const k = pulse.r / pulse.max; if (k >= 1) { pulse.on = false; U.uPulse.value.w = 0; } else { U.uPulse.value.z = pulse.r; U.uPulse.value.w = Math.min(1, (1 - k) * 1.6); } }
-  B.tick(state.eco, dt * Y.boost(state.mis), linked); basesStep(dt); meteorStep(dt); goalStep(dt); misStep(dt);
+  B.tick(state.eco, dt * Y.boost(state.mis), linked); basesStep(dt); meteorStep(dt); beltStep(dt); goalStep(dt); misStep(dt);
   INFO.agl = agl; INFO.inside = inside; return INFO;
 }
 
@@ -1031,20 +1089,19 @@ function hud(info) {
   $('thrFill').style.height = (S.thr * 100) + '%';
   const m = $('mark'), l = inside || (mis ? MG : GOAL.on ? GOAL : null);
   if (!l) { txt($('tgtName'), 'Vapaa lento'); txt($('tgtInfo'), 'Avaa kartta'); m.hidden = true; return; }
-  const d = Math.hypot(l.x - S.x, l.z - S.z), my = inside ? G.markerY(l, T.ground(l.x, l.z)) : l.y, color = inside ? '#7affd0' : l.col;
+  const flat = !inside && (l.flat || l === MG && mis.space), d = flat ? Math.hypot(l.x - S.x, l.y - S.y, l.z - S.z) : Math.hypot(l.x - S.x, l.z - S.z), my = inside ? G.markerY(l, T.ground(l.x, l.z)) : l.y, color = inside ? '#7affd0' : l.col;
   if (l === MG && mis && mis.hide) { txt($('tgtName'), 'Kadonnut lähetin'); txt($('tgtInfo'), 'Suunta tuntematon'); m.hidden = true; return; }
   const brg = G.bearing(S.x, S.z, l.x, l.z), rel = ((brg + S.yaw * 180 / Math.PI) % 360 + 540) % 360 - 180;
-  txt($('tgtName'), inside ? 'Tallennetaan ' + Math.round(S.scan * 100) + ' %' : l.name);
+  txt($('tgtName'), inside ? 'Tallennetaan ' + Math.round(S.scan * 100) + ' %' : wreckIx >= 0 ? 'Tutkitaan ' + Math.round(BF.wrecks[wreckIx].scan * 100) + ' %' : l.name);
   txt($('tgtInfo'), G.distLabel(d) + ' · ' + (Math.abs(rel) < 8 ? 'suoraan edessä' : (rel > 0 ? 'oikealla ' : 'vasemmalla ') + Math.round(Math.abs(rel)) + '°'));
-  const c = T.curve(l.x - camP.x, l.z - camP.z, my, CUR);
-  proj.set(c[0], c[1], c[2]).project(cam);
+  if (flat) proj.set(l.x - camP.x, my, l.z - camP.z).project(cam); else { const c = T.curve(l.x - camP.x, l.z - camP.z, my, CUR); proj.set(c[0], c[1], c[2]).project(cam); }
   const W = innerWidth, H = innerHeight; let x = (proj.x * .5 + .5) * W, y = (-proj.y * .5 + .5) * H;
   const behind = proj.z > 1, off = behind || x < 20 || x > W - 20 || y < 130 || y > H - 20;
   if (off) { let dx = x - W / 2, dy = y - H / 2; if (behind) { dx = -dx; dy = -dy; } const s = Math.min((W / 2 - 26) / Math.abs(dx || 1), (H / 2 - 135) / Math.abs(dy || 1)); x = W / 2 + dx * s; y = H / 2 + dy * s; }
   m.hidden = !inside && d < 150; $('ring').style.borderColor = color; $('mtxt').style.color = color; m.style.transform = `translate(${x}px,${y}px)`;
   $('ring').className = (off ? 'edge' : '') + (inside ? ' scan' : '');
   $('ring').style.background = inside ? `conic-gradient(rgba(122,255,208,.45) ${S.scan * 360}deg,transparent 0)` : '';
-  $('mtxt').textContent = G.distLabel(Math.hypot(d, S.y - my));
+  $('mtxt').textContent = G.distLabel(flat ? d : Math.hypot(d, S.y - my));
 }
 
 // ---------- Adaptive quality ----------
@@ -1086,9 +1143,10 @@ function frame(now) {
 function sunStep(dt) {
   S.day = (S.day + dt / 840) % 1; const w = S.day * Math.PI * 2, y = state.planet === 2 ? .10 + .30 * Math.sin(w) : .27 + .50 * Math.sin(w), az = -.61 + .75 * Math.sin(w + 1.3);
   SUN.set(-Math.sin(az), 0, -Math.cos(az)).multiplyScalar(Math.sqrt(1 - Math.min(.8, y * y))); SUN.y = y; SUN.normalize();
-  const k = Math.min(1, Math.max(0, (SUN.y + .16) / .34)), day = k * k * (3 - 2 * k), dusk = Math.min(1, Math.max(0, SUN.y / .35)); U.uDay.value = day;
-  sunL.position.copy(SUN).multiplyScalar(100); sunL.intensity = 1.5 * Math.min(1, Math.max(0, (SUN.y + .05) / .15)); sunL.color.setRGB(1, .55 + .4 * dusk, .28 + .55 * dusk);
-  const lit = (1 - day) * U.uBase.value.w * Math.max(0, 1 - Math.hypot(S.x - U.uBase.value.x, S.z - U.uBase.value.y) / 130); hemi.intensity = .46 + .33 * day + lit * 1.1; hemi.color.setRGB(.75 + lit * .25, .86 - lit * .06, 1 - lit * .45); moon.intensity = .75 * (1 - day); baseMats.solid.envMapIntensity = .16 + .8 * day;
+  const k = Math.min(1, Math.max(0, (SUN.y + .16) / .34)), day = k * k * (3 - 2 * k), high = Math.min(1, Math.max(0, (S.y - 40000) / 45000)), dusk = Math.min(1, Math.max(high, SUN.y / .35)); U.uDay.value = day;
+  sunL.position.copy(SUN).multiplyScalar(100); sunL.intensity = 1.5 * Math.min(1, Math.max(high, (SUN.y + .05) / .15));   // orbit is above the planet's shadow
+  sunL.color.setRGB(1, .55 + .4 * dusk, .28 + .55 * dusk);
+  const lit = (1 - day) * U.uBase.value.w * Math.max(0, 1 - Math.hypot(S.x - U.uBase.value.x, S.z - U.uBase.value.y) / 130); hemi.intensity = .46 + .33 * day + lit * 1.1; hemi.color.setRGB(.75 + lit * .25, .86 - lit * .06, 1 - lit * .45); moon.intensity = .75 * (1 - day); baseMats.solid.envMapIntensity = .16 + .8 * Math.max(day, high * .6);
 }
 const SND = {thr: 0, boost: false, speed: 0, air: 0, agl: 0, heat: 0, landed: false, drill: 0, hover: 0, steer: 0};
 function step(dt) {
@@ -1098,13 +1156,13 @@ function step(dt) {
   U.uOrg.value.set(Math.floor(camP.x / 360) * 360, Math.floor(camP.z / 360) * 360); L.nearRocks(camP.x, camP.z, U.uRock.value);
   updateLevels(camP.x, camP.z, camP.y); moteStep(dt);
   sky.position.copy(cam.position);
-  placeProps(); misDraw();
+  placeProps(); misDraw(); VW.update(camP, dt, S.t, S, BF.guard, mis && mis.space && mis.pts ? mis : null); gunsStep(dt);
   U.uShip.value.set(S.x, S.y, S.z); L.update(camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), S.t, S.yaw); C.update(S, camP.x, camP.z, camP.y - T.ground(camP.x, camP.z), mode === 'fly' ? dt : 0, wild);
   for (const f of anim) f(S.t);
   const boosting = AX.boost && !S.landed && !S.auto, cruise = S.auto ? .5 : S.thr, thrV = mode === 'intro' ? .5 : S.landed ? 0 : Math.max(.12, cruise), air = Math.exp(-Math.max(S.y, 0) / 9000);
   shipM.userData.step(dt, thrV, boosting ? 1 : 0, S.right, S.up, Math.min(1, Math.max(0, (S.speed - 240) / 500)), S.hover, S.landed || S.hover > 0);
   for (let i = 0; i < 3; i++) { const g = engGlow[i], k = (i === 2 ? 1.5 : 1) * (1.2 + thrV * 2.6 + (boosting ? 1.4 : 0)) * (.94 + Math.random() * .12); g.scale.set(k, k, 1); g.material.opacity = S.landed ? 0 : .22 + thrV * .35 + (boosting ? .08 : 0); g.material.color.setRGB(.62 + (boosting ? .38 : 0), .82, boosting ? .6 : 1); }
-  hullM.envMapIntensity = .3 + .9 * U.uDay.value;
+  hullM.envMapIntensity = .3 + .9 * Math.max(U.uDay.value, S.y > 60000 ? .6 : 0);
   ship.updateMatrixWorld(true); trailStep(dt, S.landed || S.auto || air < .25 || S.speed < 140 ? 0 : Math.min(1, Math.max(S.steer > .35 ? (S.steer - .35) * 1.6 : 0, S.speed > 345 && S.y < 5000 ? .35 : 0)));
   dustStep(dt, S.hover, S.y - T.ground(S.x, S.z));
   if (S.auto) U.uLand.value.set(S.auto.x, S.auto.z, 30); else if (S.landed || S.hover > 0) U.uLand.value.set(S.x, S.z, 30); else U.uLand.value.z = 0;
@@ -1120,7 +1178,7 @@ function step(dt) {
 }
 
 // ---------- Start ----------
-L.create(THREE, U, scene, LOW); loadPlanet();
+L.create(THREE, U, scene, LOW); VW.create(THREE, U, scene, glowT, LOW); loadPlanet();
 $('go').textContent = state.found.length || state.feats.length || Object.keys(state.eco.sites).length ? 'Jatka retkeä' : 'Aloita';
 $('load').textContent = '';
 $('go').addEventListener('click', () => {
@@ -1131,6 +1189,6 @@ $('go').addEventListener('click', () => {
   else if (!Object.keys(state.eco.sites).length) note('Skannaa maasto ja perusta ensimmäinen tukikohta.', 5);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') persist(); else if (!document.hidden && mode === 'fly') catchUp(); A.suspend(document.hidden); });
-window.__v04 = {orient(y, p) { F.orient(S, y, p); }, C, S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, Y, Z, storyWon, applyShip, swapShip, showCard, get storyAt() { return storyAt; }, startMission, makeOffers, showOffer, misLand, get mis() { return mis; }, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, draw, step, fly, hud, fps: 0, get pr() { return pr; },
+window.__v04 = {V, VW, get belt() { return BF; }, putOffer, applyTurret, beltTo() { beltGo = true; goalDirty(); }, orient(y, p) { F.orient(S, y, p); }, C, S, G, T, B, U, GOAL, loadPlanet, travel, scan, autoland, openBase, doBuild, siteAt: siteById, renderBase, Y, Z, storyWon, applyShip, swapShip, showCard, get storyAt() { return storyAt; }, startMission, makeOffers, showOffer, misLand, get mis() { return mis; }, life: L.update, get sites() { return siteList; }, get state() { return state; }, set state(v) { state = v; }, renderer, scene, cam, levels, draw, step, fly, hud, fps: 0, get pr() { return pr; },
   start() { $('go').click(); }, setPos(x, y, z, yaw = 0, pitch = 0) { Object.assign(S, {x, y, z, rise: 0}); F.orient(S, yaw, pitch); camOff.set(Math.sin(yaw) * 18, 5, Math.cos(yaw) * 18); camP.set(x, y, z).add(camOff); }};
 requestAnimationFrame(frame);

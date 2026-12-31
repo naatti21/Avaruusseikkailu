@@ -105,7 +105,7 @@ function partStep(e, list) {
   const k = list.find(q => !e.story.parts[q] && hasPlan(e, q)); if (!k) return null;
   if (!B.hasFocus(e, 'hangar')) return {id: 'hangar', text: 'Valitse yhden tukikohdan erikoistumiseksi Telakka'};
   const P = PARTS[k], have = Math.floor(e.stock.osa);
-  return have < P.cost.osa ? {id: 'osa', part: k, text: P.name + ': kerää osia tehtävistä ' + have + '/' + P.cost.osa} : {id: 'part', part: k, text: (B.canPay(e, P.cost) ? 'Rakenna telakalla: ' : 'Kerää raaka-aineet telakalle: ') + P.name.toLowerCase()};
+  return have < P.cost.osa ? {id: 'osa', part: k, text: P.name + ': osia tehtävistä ja hylyistä ' + have + '/' + P.cost.osa} : {id: 'part', part: k, text: (B.canPay(e, P.cost) ? 'Rakenna telakalla: ' : 'Kerää raaka-aineet telakalle: ') + P.name.toLowerCase()};
 }
 export function goal(e, ctx) {
   const ch = chapter(e), base = B.objective(e, ctx), early = base.id === 'scan' || base.id === 'mine', settle = base.id === 'kinds' || base.id === 'pad' || base.id === 'lab' || base.id === 'lab2';

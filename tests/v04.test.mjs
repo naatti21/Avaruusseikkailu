@@ -356,3 +356,50 @@ test('Sampo: grows part by part, flies on its own terms and stays light enough',
   for (const k of B.SHIP_PARTS) { have[k] = 1; const g = M2.sampo(null, U, {...have}), n = count(g); assert.ok(n > last, k); last = n; for (let i = 0; i < 5; i++) g.userData.step(.016, 1, 1, .5, .5, 1, 0, false); g.traverse(o => { if (o.geometry) for (const v of o.geometry.attributes.position.array) assert.ok(Number.isFinite(v)); }); }
   assert.ok(last < 45000, `${last}`); const e = full(), v = B.engine(e); for (const k of B.SHIP_PARTS) e.story.parts[k] = 1; assert.ok(Z.choose(e, 'sampo')); assert.ok(B.engine(e) > v); assert.ok(Z.choose(e, 'kiuru') && B.engine(e) === v);
 });
+
+// ---------- The asteroid belt ----------
+const V = await import('../v04/belt.mjs'), FL = await import('../v04/flight.mjs');
+// A simple pilot: 'straight' holds its line, 'weave' keeps turning; in a mission it flies at the marker.
+function beltRun(planet, level, type, pilot, seed) {
+  const dt = 1 / 60, out = [0, 0, 0], f = V.create(planet), S = {...FL.newAxes(), x: V.AT.x, y: V.AT.y + 200 + seed * 40, z: V.AT.z + 5000, speed: 300}, r = {hits: 0, loot: 0, parts: 0, t: 0, end: ''};
+  FL.orient(S, seed * .9, 0); f.t = seed * 3.3; V.step(f, S, level, 8, dt, true); const m = type ? V.start(f, V.offer(f, level, 0, type), S, level) : null; if (!m) V.raid(f, S, Math.min(V.DRONES, 2 + level), level);
+  while (r.t < 150 && !r.end) {
+    r.t += dt; let sx = 0, up = 0, v = 300; if (pilot === 'weave' && (!m || type === 'hunt')) { sx = Math.sin(r.t * .7) > 0 ? .8 : -.8; up = .25 * Math.sin(r.t * 1.1); }
+    if (m && type !== 'hunt') { const x = m.tx - S.x, y = m.ty - S.y, z = m.tz - S.z, d = Math.hypot(x, y, z), a = S.f[0] * x + S.f[1] * y + S.f[2] * z, c = n => Math.max(-1, Math.min(1, n * 2.5)); sx = c(Math.atan2(S.r[0] * x + S.r[1] * y + S.r[2] * z, a)); up = c(Math.atan2(S.u[0] * x + S.u[1] * y + S.u[2] * z, Math.abs(a))); v = type === 'wreck' ? 120 : d < 380 ? 115 : 280; }
+    S.speed += (v - S.speed) * dt * 2; FL.steer(S, sx, up, dt, .75); S.x += S.f[0] * S.speed * dt; S.y += S.f[1] * S.speed * dt; S.z += S.f[2] * S.speed * dt; if (V.collide(f, S, 8, out)) [S.x, S.y, S.z] = out;
+    V.step(f, S, level, 8, dt, !!m); for (let i = 0; i < f.evN; i++) { const e = f.ev[i]; if (e.id === 'hit') r.hits++; if (e.id === 'loot') { if (e.a < 4) r.loot += e.b; else r.parts += e.b; } if (!m && ['won', 'left', 'lost', 'leave'].includes(e.id)) r.end = e.id; }
+    if (m) { const q = V.mission(f, m, S, dt); if (q === 'done' || q === 'fail') { r.end = q; r.stars = m.stars; } }
+  }
+  r.f = f; return r;
+}
+test('belt: the same rocks every time, none inside another or in a wreck', () => {
+  for (const p of [0, 1, 2]) {
+    const a = V.create(p), b = V.create(p); assert.deepEqual(a.rocks, b.rocks); assert.equal(a.rocks.length, V.ROCKS); assert.equal(a.rocks.filter(r => r.ore).length, V.ORES); assert.equal(new Set(a.rocks.filter(r => r.ore).map(r => r.ore)).size, 4);
+    for (const r of a.rocks) { assert.ok(Math.hypot(r.x, r.y, r.z) < V.EDGE); for (const w of a.wrecks) assert.ok(Math.hypot(r.x - w.x, r.y - w.y, r.z - w.z) > 400); }
+  }
+});
+test('belt: raids are short, a turning pilot wins and nobody loses the ship', () => {
+  for (const level of [1, 2, 3]) for (const seed of [1, 2, 3, 4]) {
+    const w = beltRun(0, level, '', 'weave', seed), s = beltRun(0, level, '', 'straight', seed); assert.equal(w.end, 'won', 'level ' + level); assert.ok(w.t > 8 && w.t < 25, 'length ' + w.t); assert.ok(w.hits < V.SHIELD);
+    assert.ok(s.end && s.t <= V.RAID_TIME + 1); assert.equal(s.f.raid, 0); if (s.end !== 'leave') assert.ok(s.f.next > 100, 'a long calm after a raid');   // flying out of the belt also ends a raid
+  }
+});
+test('belt: every space mission can be won, and leaving one does not lock the belt', () => {
+  for (const type of V.ORDER) { const runs = [1, 2, 3, 4].map(s => beltRun(s % 3, 1, type, 'weave', s)); assert.ok(runs.filter(r => r.end === 'done').length >= 3, type + ' ' + runs.map(r => r.end + Math.round(r.t))); }
+  const f = V.create(0), S = {...FL.newAxes(), x: V.AT.x, y: V.AT.y, z: V.AT.z, speed: 0}; V.step(f, S, 1, 8, .02, true); V.start(f, V.offer(f, 1, 0, 'escort'), S, 1); assert.ok(f.guard); V.abort(f); assert.equal(f.guard, null); assert.equal(f.raid, 0);
+  for (let i = 0; i < 20; i++) assert.equal(V.offer(f, 0, i / 20).type, 'wreck');
+});
+test('belt: no guns, no raids; a wreck pays once in twenty minutes', () => {
+  const f = V.create(0), w = f.wrecks[0], S = {...FL.newAxes(), x: V.AT.x + w.x, y: V.AT.y + w.y + 120, z: V.AT.z + w.z, speed: 0}; let found = 0; for (let i = 0; i < 60 * 300; i++) { V.step(f, S, 0, 8, 1 / 60, false); for (let j = 0; j < f.evN; j++) { assert.ok(!['raid', 'fire', 'hit'].includes(f.ev[j].id)); if (f.ev[j].id === 'wreck') found++; } } assert.equal(found, 1);
+  const book = {'0:0': 1e12}; V.wreckState(f, book, 1e12 + 60e3); assert.deepEqual(f.wrecks.map(q => q.done), [true, false]); V.wreckState(f, book, 1e12 + V.REFILL); assert.equal(f.wrecks[0].done, false);
+});
+test('belt: ships brake in time on the way in and can fly out', () => {
+  for (const vmax of [3000, 9000]) { let d = 60000, v = vmax; const dt = 1 / 20; while (d > V.EDGE) { const lim = d < 45000 ? V.limit(d, vmax, 1) : vmax; if (v > lim) v = Math.max(lim, v - Math.max(200, v * .4) * dt); d -= v * dt; } assert.ok(v < V.CRUISE * 1.6, 'enters at ' + v); }
+  assert.ok(V.limit(V.EDGE + 20000, 9000, 1) > 3000);
+});
+test('turrets: open with the first mast, the last level with a mine on Louhi, and saves keep them', () => {
+  const e = B.fresh(); for (const k in e.stock) e.stock[k] = 1e5; assert.ok(B.blockedUp(e, 'turret')); assert.equal(B.upgrade(e, 'turret'), false);
+  e.sites['0:0'] = {...e.sites['0:0'], mine: 1, radar: 0, lab: 1, pad: 0, mast: 1, focus: '', s: 0}; assert.ok(B.upgrade(e, 'turret')); assert.ok(B.upgrade(e, 'turret')); assert.equal(B.upgrade(e, 'turret'), false); e.sites['1:0'] = {...e.sites['0:0'], mast: 0}; assert.ok(B.upgrade(e, 'turret')); assert.equal(B.upgrade(e, 'turret'), false);
+  e.belt['0:1'] = 5e11; const u = B.unpack(JSON.parse(JSON.stringify(B.pack(e, 1)))); assert.equal(u.up.turret, 3); assert.deepEqual(u.belt, {'0:1': 5e11}); const old = B.pack(e, 1); delete old.belt; delete old.up.turret; const o = B.unpack(JSON.parse(JSON.stringify(old))); assert.equal(o.up.turret, 0); assert.deepEqual(o.belt, {});
+  assert.deepEqual(B.unpack({belt: {'__proto__x': 1, '0:7': 2, '0:0': 'x'}}).belt, {'0:0': 0});
+});
