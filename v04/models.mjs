@@ -114,6 +114,75 @@ export function ship(env, U) {
   root.userData.tips = A.tips; root.userData.mats = [solid]; root.userData.paint = p => { paint.uPm.value = p.main || [-1, 0, 0]; paint.uPa.value = p.acc; paint.uPs.value = p.sec; }; return root;
 }
 
+// Sampo, the ship that brings the crew home: two hulls, a cabin between them and a turning jump ring behind it.
+// have: which parts are built (hull, engines, wings, cabin, drive); the dock shows it half finished. Same axes and gear height as the small ship.
+export function sampo(env, U, have) {
+  const paint = {uPm: {value: [-1, 0, 0]}, uPa: {value: [1, .245, .014]}, uPs: {value: [.011, .2, .283]}}, solid = hullMat(env, null, paint), root = new THREE.Group(), kit = () => new Kit(), done = k => { const g = k.done(); g.children.forEach(c => { if (c.material === mats.solid) c.material = solid; }); return g; };
+  const W = hex(0xc9d2d8), G = hex(0x59666f), D = hex(0x262d34), B = hex(0x14181d), O = hex(0xff6a12), T2 = hex(0x0f5e74), P = Math.PI / 2, sx = [1, -1], A = {flaps: [], flames: [], petals: [], tips: [], lift: []};
+  const part = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+  if (have.hull) {
+    const k = kit();
+    for (const s of sx) {
+      const x = 4.3 * s;
+      // Side hull: long, narrow, with a blade nose and a dark keel.
+      k.add(loft([oval(-13.2, .04, .05, .05, -.2), oval(-12.2, .30, .26, .24, -.18), oval(-10, .74, .62, .50, -.1, 2.6), oval(-7, 1.12, .98, .72, 0, 3), oval(-3, 1.38, 1.16, .84, 0, 3.4), oval(2, 1.5, 1.22, .88, 0, 3.8), oval(6.5, 1.46, 1.12, .86, 0, 3.6), oval(8.6, 1.22, .98, .8, 0, 3), oval(8.7, .5, .4, .4, 0, 3)]), W, x, 0, 0);
+      k.add(loft([oval(-13.22, .045, .055, .055, -.2), oval(-12.2, .31, .27, .25, -.18), oval(-10.7, .62, .52, .43, -.125, 2.5)]), O, x, 0, 0);
+      k.add(loft([oval(-9.6, .3, .02, .10, -.5), oval(-6, .92, .02, .12, -.72), oval(3, 1.2, .02, .16, -.86), oval(8.2, .95, .02, .1, -.8)]), B, x, 0, 0);
+      k.add(loft([oval(-8, .1, .16, .1, .86), oval(-6, .5, .34, .1, .96), oval(1, .62, .42, .1, 1.18), oval(7, .3, .3, .1, 1.06)]), T2, x, 0, 0);
+      for (let i = 0; i < 6; i++) k.box(.10, .34, .9, B, x + 1.42 * s, .25, -2.6 + i * 1.35, 0, 0, 0);
+      for (let i = 0; i < 5; i++) k.add(new THREE.TorusGeometry(1, .05, 6, 28), D, x, .16, -4 + i * 2.6, 0, 0, 0, 1.44, 1.12, 1);
+      k.box(.5, .08, 3.4, O, x + .95 * s, 1.0, 3.6, 0, 0, -.42 * s);
+      k.lit(new THREE.BoxGeometry(.05, .09, 5.4), [.35, .95, 1], x - 1.47 * s, .30, .8).lit(new THREE.BoxGeometry(.05, .09, 2.2), [.35, .95, 1], x + 1.2 * s, .30, -7);
+      k.lit(new THREE.BoxGeometry(.4, .07, .08), [1, .95, .8], x, -.18, -12.35);
+    }
+    // Bridge between the hulls: two spars under a low deck.
+    k.add(loft([foil(-3.4, .15, -2.6, 6.4, .42), foil(0, .30, -3.4, 6.6, .55), foil(3.4, .15, -2.6, 6.4, .42)]), G);
+    k.add(loft([foil(-3.3, .19, -2.7, -1.5, .3), foil(0, .34, -3.5, -2.2, .36), foil(3.3, .19, -2.7, -1.5, .3)]), T2); for (const z of [-.4, 1.6, 3.6]) k.box(5.4, .12, .22, D, 0, .74 - Math.abs(z - 1) * .03, z);
+    for (const s of sx) for (let i = 0; i < 4; i++) k.box(1.1, .06, .5, B, 1.75 * s, .72, -.9 + i * 1.1, 0, 0, -.05 * s);
+    root.add(done(k));
+    for (const [x, z] of [[4.3, -7], [-4.3, -7], [4.3, 5.5], [-4.3, 5.5]]) { const f = flame(U, .36); f.position.set(x, -.75, z); f.rotation.x = P; f.visible = false; root.add(f); A.lift.push(f); }
+    const gear = kit(); for (const [x, z] of [[4.3, -6.4], [-4.3, -6.4], [4.3, 5], [-4.3, 5]]) gear.cyl(.14, .18, 1.3, D, x, -1.3, z).cyl(.1, .1, 1.3, G, x, -1.05, z + .6, .7, 0, 0).cyl(.55, .66, .16, G, x, -1.95, z); A.gear = done(gear); root.add(A.gear);
+  }
+  if (have.cabin) {
+    const k = kit(); k.add(loft([oval(-10.4, .05, .05, .05, .30), oval(-9.6, .5, .30, .30, .34), oval(-8, 1.12, .66, .60, .45, 2.4), oval(-5.4, 1.62, 1.05, .80, .62, 2.8), oval(-2, 1.72, 1.20, .84, .72, 3.2), oval(1.6, 1.5, 1.05, .8, .74, 3.4), oval(3.4, .8, .6, .5, .74, 3)]), W);
+    k.add(loft([oval(-9.1, .1, .1, .1, .82), oval(-8.2, .74, .50, .2, .9, 2.4), oval(-6.4, 1.24, .84, .2, 1.02, 2.6), oval(-4.4, 1.34, .80, .2, 1.2, 2.8), oval(-3.4, 1.1, .5, .2, 1.36, 3)]), hex(0x0d2a38));
+    for (const z of [-7.4, -5.9, -4.5]) k.add(new THREE.TorusGeometry(1, .05, 5, 18, Math.PI), D, 0, 1.04, z, 0, 0, 0, z < -7 ? 1.0 : 1.3, z < -7 ? .68 : .88, 1);
+    k.add(loft([oval(-10.42, .055, .055, .055, .3), oval(-9.6, .51, .31, .31, .34), oval(-9, .74, .43, .41, .38, 2.2)]), O);
+    // A window for every seat, three to a side.
+    for (const s of sx) for (let i = 0; i < 3; i++) k.box(.08, .52, .78, D, 1.70 * s, 1.02, -2.6 + i * 1.25, 0, 0, .12 * s).lit(new THREE.BoxGeometry(.06, .36, .6), [1, .80, .46], 1.735 * s, 1.02, -2.6 + i * 1.25, 0, 0, .12 * s);
+    k.box(.9, .1, 1.3, O, 0, 1.93, -1.2).cyl(.04, .06, 1.1, D, .55, 2.4, .6).cyl(.04, .06, .7, D, -.55, 2.2, .9); k.lit(new THREE.SphereGeometry(.09, 8, 6), [1, .3, .2], .55, 2.98, .6); root.add(done(k));
+  }
+  for (const s of sx) if (have.wings) {
+    const w = part(root, 5.5 * s, .1, 0), k = kit(); w.rotation.z = .10 * s;
+    k.add(loft([foil(-.4 * s, 0, -2.4, 6.6, .40), foil(2.2 * s, .02, .2, 6.8, .28), foil(5.6 * s, .06, 3.4, 7.2, .13)]), W).add(loft([foil(-.4 * s, .02, -2.45, -.9, .30), foil(2.2 * s, .035, .15, 1.2, .21), foil(5.6 * s, .066, 3.36, 4.0, .10)]), T2).add(loft([foil(3.9 * s, .055, 1.9, 7.0, .205), foil(4.7 * s, .065, 2.62, 7.1, .17)]), O);
+    k.add(loft([foil(0, 0, 0, 3.9, .12), foil(0, 0, 1.5, 4.1, .09), foil(0, 0, 2.7, 4.4, .05)].map((q, i) => q.map(([, y, z]) => [y + i * .22 * s, i * 1.1 - .7, z]))), T2, 5.6 * s, .1, 3.2).lit(new THREE.SphereGeometry(.12, 8, 6), s > 0 ? [.3, 1, .5] : [1, .2, .15], 6.05 * s, 1.7, 7.2);
+    w.add(done(k)); const f = part(w, 2.4 * s, .0, 6.72), fk = kit(); fk.box(3.4, .10, .8, G, 0, 0, .35); f.add(done(fk)); A.flaps.push([f, s]); A.tips.push(part(w, 5.7 * s, .1, 7.3));
+  }
+  if (have.engines) for (const [x, y, z, R] of [[4.3, .08, 8.6, 1.02], [-4.3, .08, 8.6, 1.02], [0, .2, 6.4, .74]]) {
+    const e = part(root, x, y, z), k = kit(); k.cyl(R * 1.22, R * 1.16, 1.5, G, 0, 0, -.5, P, 0, 0).add(new THREE.TorusGeometry(R * 1.2, .08, 8, 30), O, 0, 0, -.9).add(new THREE.TorusGeometry(R * 1.18, .06, 8, 30), D, 0, 0, -.2).add(new THREE.CylinderGeometry(R * .74, R * .98, .4, 26, 1, true), D, 0, 0, .25, P, 0, 0); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.box(.12, .12, 1.4, D, Math.cos(a) * R * 1.2, Math.sin(a) * R * 1.2, -.5, 0, 0, a); }
+    k.lit(new THREE.CircleGeometry(R * .72, 24), [.6, .85, 1], 0, 0, .2); e.add(done(k));
+    const nz = part(e, 0, 0, .3), pk = kit(); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, g = new THREE.BoxGeometry(R * .43, .06, R * 1.1); g.rotateX(.18); g.translate(0, R * .85, R * .5); g.rotateZ(a); pk.add(g, i % 2 ? G : D); } nz.add(done(pk)); A.petals.push(nz);
+    const fl = flame(U, R * .84); fl.position.set(0, 0, .35); e.add(fl); A.flames.push(fl);
+  }
+  if (have.drive) {
+    const k = kit(); for (const s of sx) k.add(loft([foil(0, 0, -1.6, 2.4, .26), foil(0, 0, -.6, 1.7, .18)].map((q, i) => q.map(([, y, z]) => [y + (i ? 3.05 : 3.9) * s, i ? 3.2 : .7, z]))), T2, 0, 0, 5.2); k.box(1.1, .7, 1.8, D, 0, .75, 5.2); root.add(done(k));
+    const r = A.ring = part(root, 0, 3.7, 5.4), rk = kit(); rk.add(new THREE.TorusGeometry(3.15, .30, 12, 60), W).add(new THREE.TorusGeometry(2.78, .13, 8, 60), D);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, c = Math.cos(a), n = Math.sin(a); rk.box(.5, .86, .92, i % 3 ? G : O, c * 3.15, n * 3.15, 0, 0, 0, a + P); rk.lit(new THREE.BoxGeometry(1.05, .12, .5), [.45, .95, 1], Math.cos(a + .262) * 2.66, Math.sin(a + .262) * 2.66, 0, 0, 0, a + .262 + P); } r.add(done(rk));
+    const film = new THREE.Mesh(new THREE.CircleGeometry(2.62, 40), new THREE.ShaderMaterial({uniforms: {uTime: U.uTime, uB: {value: 0}}, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vP;void main(){vP=position.xy/2.62;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'precision mediump float;varying vec2 vP;uniform float uTime,uB;void main(){float r=length(vP),a=atan(vP.y,vP.x);float s=.5+.5*sin(a*3.+r*9.-uTime*4.);float e=smoothstep(.35,1.,r);gl_FragColor=vec4(mix(vec3(.10,.55,.75),vec3(.45,.95,1.),s)*(e*(.22+.30*s)+uB*(.35+.5*s)*(1.-r*.4)),1.);}'})); film.position.copy(r.position); film.renderOrder = 41; root.add(film); A.film = film;
+  }
+  let bo = 0, th = 0, el = 0, ai = 0, ho = 0;
+  root.userData.step = (dt, thrust, boost, right, up, fast, hover, gearDown) => {
+    // Runs every frame: plain numbers and index loops only.
+    const k5 = Math.min(1, dt * 5), k9 = Math.min(1, dt * 9); bo += (boost - bo) * Math.min(1, dt * 6); th += (thrust - th) * k5; el += (up - el) * k9; ai += (right - ai) * k9; ho += (hover - ho) * k5;
+    for (let i = 0; i < A.flaps.length; i++) A.flaps[i][0].rotation.x = -el * .4 + ai * A.flaps[i][1] * .4 - ho * .45;
+    for (let i = 0; i < A.petals.length; i++) A.petals[i].scale.x = A.petals[i].scale.y = .92 + th * .06 + bo * .14;
+    for (let i = 0; i < A.flames.length; i++) { const u = A.flames[i].material.uniforms; u.uT.value = th; u.uB.value = bo; A.flames[i].visible = th > .02 || bo > .02; }
+    for (let i = 0; i < A.lift.length; i++) { A.lift[i].visible = ho > .05; A.lift[i].material.uniforms.uT.value = ho * .28; }
+    if (A.gear) A.gear.visible = gearDown; if (A.ring) { A.ring.rotation.z += dt * (.35 + th * 1.1 + bo * 5); A.film.material.uniforms.uB.value = bo; }
+  };
+  root.userData.tips = A.tips; root.userData.mats = [solid]; root.userData.paint = p => { paint.uPm.value = p.main || [-1, 0, 0]; paint.uPa.value = p.acc; paint.uPs.value = p.sec; }; return root;
+}
+
 // Sky whale: a slow giant with a beating tail. Skin, throat grooves and light veins are computed from the position.
 // uGlow swells before a shock wave. Nose towards -z, about 190 m long.
 export function whale(U, glow, spots) {

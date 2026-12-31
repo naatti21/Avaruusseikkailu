@@ -3,7 +3,7 @@
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
 const p=await b.newPage();await p.goto(process.argv[2]||'http://localhost:8767/v04/index.html');await p.waitForTimeout(1500);
-for(const planet of [0,1]){const r=await p.evaluate(async planet=>{const T=window.__v04.T,THREE=window.THREE;const R=window.__v04.renderer;T.setPlanet(planet);
+for(const planet of [0,1,2]){const r=await p.evaluate(async planet=>{const T=window.__v04.T,THREE=window.THREE;const R=window.__v04.renderer;T.setPlanet(planet);
  const W=64,pts=[];for(let j=0;j<W;j++)for(let i=0;i<W;i++){const t=(j*W+i);pts.push([Math.sin(t*12.9898)*60000,Math.cos(t*78.233)*60000]);}
  for(const v of Object.values(T.BIOME))pts[pts.length-1-Object.values(T.BIOME).indexOf(v)]=v;
  const data=new Float32Array(W*W*4);pts.forEach((q,k)=>{data[k*4]=q[0];data[k*4+1]=q[1];});

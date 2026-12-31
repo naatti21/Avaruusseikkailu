@@ -2,7 +2,11 @@
 
 Explore and build, no combat. You start in orbit around planet Ilmatar, fly down through the clouds to
 the surface without a loading screen, scan for deposits and grow them into bases. The lost Kuura
-expedition's landmarks tell the story and hold the plans of the signal mast, which opens the next planet, Louhi.
+expedition's landmarks hold the plans of the signal mast, which opens the next planet, Louhi.
+
+Story: Kuura's six crew members are alive. They are searched for one planet at a time (Ilmatar, Louhi, Tuonela) through short
+chains of missions. Each brings blueprints for Sampo, a new ship built from five parts at a hangar. Its jump drive reaches Tuonela.
+The chapter and the next step are always on screen. Every successful mission also gives ship parts (osat).
 
 Loop: SKANNAA reveals deposits (metal, water, crystal, energy) → Laskeudu (autopilot) → build a mine → fly low over
 it to pick up the cargo → radar, laboratory (ship upgrades), cargo field (drones fetch from mines within 22 km) →
@@ -10,11 +14,12 @@ find the tower → signal mast + heat shield → Louhi. Production goes on for u
 Digging by hand while landed on an unbuilt deposit means the player can never run out of options. Meteors give a short-lived bonus.
 
 - `terrain.mjs`: height function written twice, in JS (collision, placing objects) and in GLSL (drawing). Keep the two in step. `PLANETS` holds each planet's biome centres and noise offset; `setPlanet()` switches both twins (GLSL via the `UNI` uniforms).
-- `bases.mjs`: pure rules: deposits, prices, production, drones, upgrades, objectives, packing the save. After the first signal mast: higher levels, one speciality per base (`FOCUS`) and three ship branches with one active mastery (`PERKS`). All balance numbers are here.
+- `bases.mjs`: pure rules: deposits, prices, production, drones, upgrades, objectives, packing the save. Building levels open by `stage()` (first mast, a mine on Louhi, a mine on Tuonela). After the first mast: one speciality per base (`FOCUS`) and three ship branches with one active mastery (`PERKS`). All balance numbers are here.
+- `story.mjs`: pure rules of the story: `CREW` (six members and their flights), `PARTS` of Sampo and their prices, `CHAPTERS`, `goal()` (what the screen shows next).
 - `game.mjs`: pure rules: landmarks, scanning, feats, speed limits, save (`avaruus-v04`, old saves load with default bases).
 - `sky.mjs`: shared shader code (sky, haze, light, tone mapping) and the colours of each planet (`LOOK`).
 - `life.mjs`: trees, crystals, stones, grass, drifting bells and glider flocks, instanced on wrapped grids around the camera.
-- `models.mjs`: the ship and base buildings, merged to one solid and one glowing mesh each.
+- `models.mjs`: the two ships (`ship`, `sampo(env, U, have)` as far as it is built), sky whale and mission objects.
 - `missions.mjs`: twelve kinds of short missions, drawn by lot with a course shape, places, goals and an extra condition (`MODS`). A kind does not return before four others. Stars, ranks, crew and paints. Pure rules; the view is in `app.mjs`.
 - `props.mjs`: bases and deposits. A modelling kit (bevelled boxes, lattices, tanks, houses, cut rocks, crystals), one shader for all materials, baked contact shading, shadows pressed onto the ground with the stencil, and a cache of finished models. `stats()` lists the triangle counts.
 - `fauna.mjs`: animals. Bells and birds move in the shader; the grazing herd and the sky rays are steered in `update()`. All of them notice the ship (`uShip`).

@@ -127,7 +127,7 @@ function course(env, S, o, cnt, rk, rnd) {
 
 // ---------- A mission in progress ----------
 export function start(o, p, env, S) {
-  const rk = rank(p), rnd = rng(o.seed + 77), quick = 1 + ((env.engine || 1) - 1) * .5, m = {type: o.type, name: o.name, col: o.col, t: 0, limit: 0, phase: 0, n: 0, total: 0, ok: 0, stars: 0, over: false, tx: o.x, ty: 0, tz: o.z, label: o.name, score: 0, pen: 0, mod: o.mod || '', cap: 3 + (env.spare || 0), clock: 0, wx: 0, wz: 0, dents: 0, mul: o.mod ? MODS[o.mod].mul : 1, rnd};
+  const rk = rank(p), rnd = rng(o.seed + 77), quick = 1 + ((env.engine || 1) - 1) * .5, m = {type: o.type, name: o.name, col: o.col, t: 0, limit: 0, phase: 0, n: 0, total: 0, ok: 0, stars: 0, over: false, tx: o.x, ty: 0, tz: o.z, label: o.name, score: 0, pen: 0, mod: o.mod || '', cap: 3 + (env.spare || 0), clock: 0, wx: 0, wz: 0, dents: 0, mul: o.mod ? MODS[o.mod].mul : 1, story: o.story || '', rnd};
   if (o.type === 'gates') {
     const g = m.gates = course(env, S, o, 9 + Math.floor(rnd() * 4) + Math.min(2, rk), rk, rnd), len = g[g.length - 1].d, slow = o.mod === 'noboost' ? 1.4 : o.mod === 'moving' ? 1.1 : 1;
     m.total = g.length; m.gold = len / 560 * slow / quick; m.silver = len / 400 * slow / quick; m.limit = len / 170;
@@ -165,6 +165,7 @@ export function start(o, p, env, S) {
     const d = Math.hypot(o.x - S.x, o.z - S.z) + Math.hypot(b.x - o.x, b.z - o.z); m.limit = 75 + d / (150 + rk * 12); m.total = 2;
   }
   if (o.mod === 'rush') m.limit *= .75; if (o.mod === 'wind') { const a = rnd() * 6.283, w = 26 + rnd() * 16; m.wx = Math.cos(a) * w; m.wz = Math.sin(a) * w; }
+  if (m.story) m.limit *= 1.4;      // a story flight is about the story
   aim(m); return m;
 }
 // How hard the wind blows right now, 0.4..1.6.
@@ -279,11 +280,11 @@ function rivalStep(m, dt) {
   if (dx * dx + dz * dz > .01) { let q = Math.atan2(-dx, -dz) - r.h; q = Math.atan2(Math.sin(q), Math.cos(q)); r.h += q * Math.min(1, dt * 6); r.bank += (Math.max(-1, Math.min(1, q * 5)) - r.bank) * Math.min(1, dt * 4); r.pitch += (Math.atan2(y - r.y, Math.hypot(dx, dz)) - r.pitch) * Math.min(1, dt * 6); } r.x = x; r.y = y; r.z = z;
 }
 
-// Books the result into the progress. Returns {kind, n, rankUp, crew}.
+// Books the result into the progress. Returns {kind, n, parts, rankUp, crew}. Parts are for the new ship: one for a star, one more for an extra condition.
 export function reward(p, m, kinds, mul = 1) {
-  const before = rank(p), out = {kind: kinds[p.seed % kinds.length], n: 0, rankUp: false, crew: ''}; remember(p, m.type); if (!m.stars) return out;
-  out.n = Math.round(m.stars * (30 + before * 12) * m.mul * mul); p.xp += m.stars; p.done[m.type] = (p.done[m.type] || 0) + 1; p.best[m.type] = Math.max(p.best[m.type] || 0, m.stars);
-  if (m.type === 'rescue' && p.crew < CREW_MAX) out.crew = crewName(p.crew++); out.rankUp = rank(p) > before; return out;
+  const before = rank(p), out = {kind: kinds[p.seed % kinds.length], n: 0, parts: 0, rankUp: false, crew: ''}; remember(p, m.type); if (!m.stars) return out;
+  out.n = Math.round(m.stars * (30 + before * 12) * m.mul * mul); out.parts = m.stars + (m.mod ? 1 : 0) + (m.story ? 2 : 0); p.xp += m.stars; p.done[m.type] = (p.done[m.type] || 0) + 1; p.best[m.type] = Math.max(p.best[m.type] || 0, m.stars);
+  if (m.type === 'rescue' && !m.story && p.crew < CREW_MAX) out.crew = crewName(p.crew++); out.rankUp = rank(p) > before; return out;
 }
 export const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 export const starText = n => '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n);

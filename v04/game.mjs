@@ -1,9 +1,9 @@
 // Avaruusseikkailu 0.4 "Löytöretki": pure rules (no DOM, no three.js).
-// Two planets: find landmarks, read the lost expedition's log, try small feats. Bases are in bases.mjs.
+// Three planets: find landmarks, read the lost expedition's log, try small feats. Bases are in bases.mjs.
 import {PLANETS, setPlanet} from './terrain.mjs';
 import * as B from './bases.mjs';
 import * as Y from './missions.mjs';
-const BIOME = PLANETS[0].biome, TOWER = PLANETS[0].tower, LB = PLANETS[1].biome, LT = PLANETS[1].tower;
+const BIOME = PLANETS[0].biome, TOWER = PLANETS[0].tower, LB = PLANETS[1].biome, LT = PLANETS[1].tower, TB = PLANETS[2].biome, TT = PLANETS[2].tower;
 
 export const SCHEMA = 1;
 export const STORE = 'avaruus-v04';
@@ -38,13 +38,23 @@ export const LANDMARKS = [
    log: 'Kraatterin reunalla on koneita, jotka eivät ole Kuuran. Ne ovat vanhoja ja lämpimiä. Joku käyttää laavaa yhä.'},
   {id: 'l-tower', planet: 1, build: 'tower', name: 'Louhen torni', where: 'Saarella lännessä', x: LT[0], z: LT[1], r: 900,
    log: 'Sama musta metalli, sama vihreä valo. Tornin juurella on Kuuran miehistön nimet ja tyhjä rivi. Rivi on sinua varten.'},
+  // Planet 2, Tuonela.
+  {id: 't-camp', planet: 2, build: 'lander', name: 'Kuuran viimeinen leiri', where: 'Mustalla tasangolla keskellä mannerta', x: TB.geyser[0] - 2400, z: TB.geyser[1] + 2600, r: 600,
+   log: 'Kuuran kolmas laskeutuja on purettu osiin. Moottorista tehtiin lämmitin ja siivestä katto. Seinään on viilletty päiviä, ja viimeinen viilto on tuore.'},
+  {id: 't-choir', planet: 2, build: 'crystal', name: 'Kuiskaava kuoro', where: 'Pohjoisen kristallilaakso', x: TB.crystal[0], z: TB.crystal[1], r: 900,
+   log: 'Kristallit toistavat ääniä vuosien takaa. Niistä kuuluu kapteeni Elsa Hyrsky: "Kukaan ei jää. Odotetaan, että joku tulee."'},
+  {id: 't-eye', planet: 2, build: 'ice', name: 'Tuonen lampi', where: 'Lounaan jäätikkö', x: TB.ice[0], z: TB.ice[1], r: 900,
+   log: 'Jää on mustaa ja sen alla liikkuu valoa. Tornien rakentajat jättivät tänne porttinsa sydämen. Se on yhä päällä, siksi signaali jaksoi Ilmattarelle asti.'},
+  {id: 't-tower', planet: 2, build: 'tower', name: 'Tuonelan torni', where: 'Saarella etelässä', x: TT[0], z: TT[1], r: 900,
+   log: 'Kolmas ja viimeinen torni. Täältä kutsu lähti, mutta rakentajat ovat menneet kauan sitten. Signaali oli majakka, joka unohtui päälle.'},
 ];
 export const landmarksOf = planet => LANDMARKS.filter(l => (l.planet || 0) === planet);
 // Deposits of every planet, indexed by planet. Leaves the terrain on planet 0.
 export function allSites() { const out = PLANETS.map((p, i) => { setPlanet(i); return B.sites(i, landmarksOf(i).filter(l => l.alt == null)); }); setPlanet(0); return out; }
-export const towerId = planet => planet ? 'l-tower' : 'tower';
-export const FINALE = 'Kaikki kahdeksan merkkiä on löydetty. Tornin signaali kertoo koordinaatit seuraavaan maailmaan. Rakenna signaalimasto, niin reitti Louhelle aukeaa.';
-export const FINALE2 = 'Louhen masto syttyy, ja taivaalta vastataan. Kuuran miehistö on elossa, yhden hypyn päässä. Kaksi maailmaa on nyt sinun tukikohtiesi varassa.';
+export const towerId = planet => ['tower', 'l-tower', 't-tower'][planet];
+export const FINALE = 'Kaikki kahdeksan merkkiä on löydetty. Tornin signaali kertoo koordinaatit seuraavaan maailmaan, ja miehistön jäljet jatkuvat sinne.';
+export const FINALE2 = 'Louhen masto syttyy, ja taivaalta vastataan. Kolme Kuuran jäsentä on elossa Tuonelassa, mutta tavallinen alus ei selviä sinne. Mastosta saatiin hyppyajurin piirustukset: Sampo pääsee perille.';
+export const FINALE3 = 'Tuonelan masto syttyy. Vastaus tulee heti: "Täällä Elsa Hyrsky, Kuuran kapteeni. Kuka siellä?" Hän lentää yhä Kuuran sukkulaa.';
 
 export const FEATS = [
   {id: 'land', name: 'Ensiaskeleet', how: 'Laskeudu pinnalle: Laskeudu-napilla tai kaasu nollaan.'},
@@ -129,7 +139,9 @@ export function restore(raw) {
     const [cx, cz] = inWorld(num(p.x, -1e9, 1e9, START.x), num(p.z, -1e9, 1e9, START.z));
     const pos = {x: cx, y: num(p.y, 0, 150000, START.y), z: cz, yaw: num(p.yaw, -1e3, 1e3, 0), pitch: num(p.pitch, -1.5, 1.5, 0)};
     // Saves from before the bases have no planet, site or eco: they get the defaults.
-    const eco = B.unpack(d.eco), planet = d.planet === 1 && B.reachable(eco, 1) ? 1 : 0;
-    return {...initialState(), found, feats, pos, planet, eco, mis: Y.unpack(d.mis), site: typeof d.site === 'string' && B.known(eco, d.site) ? d.site : null, finaleShown: d.finaleShown === true && complete({found}), target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
+    const eco = B.unpack(d.eco), planet = PLANETS[d.planet] && B.reachable(eco, d.planet) ? d.planet : 0, mis = Y.unpack(d.mis);
+    // Progress from before the new ship: stars already flown count as the first parts.
+    if (d.eco && !d.eco.story) eco.stock.osa = Math.min(8, Math.floor(mis.xp / 2));
+    return {...initialState(), found, feats, pos, planet, eco, mis, site: typeof d.site === 'string' && B.known(eco, d.site) ? d.site : null, finaleShown: d.finaleShown === true && complete({found}), target: ids.has(d.target) && !found.includes(d.target) ? d.target : null};
   } catch { return initialState(); }
 }

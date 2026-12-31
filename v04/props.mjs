@@ -377,6 +377,18 @@ export const MODULE = {
     g.add(cones([[13.6, 10, -9.7], [-13.7, 10, 9.6]])); const l = [halo(o.glowT, [1, .75, .42], 8, 13.6, 10.2, -9.7), halo(o.glowT, [1, .75, .42], 8, -13.7, 10.2, 9.6)], ring = halo(o.glowT, [.35, .85, 1], 13, 11, 8.2, 8); g.add(...l, ring);
     return {g, tick(t) { l[0].material.opacity = l[1].material.opacity = .9 * (1 - U.uDay.value); ring.material.opacity = .25 + .15 * Math.sin(t * 2); sock.rotation.set(.18 + Math.sin(t * 2.3) * .08, .8 + Math.sin(t * .5) * .35, 0); }};
   },
+  // Building slip of the new ship beside the hangar. o.ship: the model standing on it.
+  dock(o) {
+    const g = new THREE.Group(), sl = o.slope || FLAT; g.add(solid('dock', sl, () => {
+      const k = new Kit(); k.box(31, DEEP + 1.4, 30, CN, 0, .7 - DEEP / 2, 0, 0, CONC, .5); for (const z of [15.05, -15.05]) k.box(29, .5, .15, YE, 0, 1, z, 0, HAZ, .03); for (const x of [-4.3, 4.3]) k.box(1.9, .06, 25, D, x, 1.43, 0, 0, STEEL, .02).box(.16, .07, 25, YE, x - 1.1, 1.44, 0, 0, HAZ, .02).box(.16, .07, 25, YE, x + 1.1, 1.44, 0, 0, HAZ, .02);
+      // Two service towers with working platforms and one crane beam over the slip.
+      for (const s of [1, -1]) { k.lattice(s * 13.6, 3, 1.4, 15, 1.1, 1.1, 3, 5, .16, s > 0 ? O : YE, ST); k.box(3.2, .25, 5, G, s * 13, 9.4, 3, 0, STEEL, .05).box(3.2, .25, 5, G, s * 13, 5.6, 3, 0, STEEL, .05); for (const y of [5.7, 9.5]) for (const z of [.6, 5.4]) k.bar([s * 11.5, y, z], [s * 11.5, y + 1.1, z], .06, YE, PAINT, 5).bar([s * 11.5, y + 1.1, .6], [s * 11.5, y + 1.1, 5.4], .05, YE, PAINT, 5); k.bulb(.3, s * 13.6, 18.2, 3); k.cyl(1, 1, 2.6, s > 0 ? TE : O, s * 12.8, 2.7, -9, PAINT, 16).box(2, 1.5, 1.8, s > 0 ? O : G, s * 12.6, 2.1, 11, .2, PAINT, .1); }
+      k.box(29, 1, 1.1, YE, 0, 16.6, 3, 0, PAINT, .12).box(2.2, 1.2, 1.8, D, -3.5, 15.7, 3, 0, STEEL, .15).bar([-3.5, 15, 3], [-3.5, 11.2, 3], .08).box(1.2, .5, 1.2, O, -3.5, 11, 3, 0, PAINT, .1);
+      for (const [x, z] of [[-14, -13], [14, -13], [-14, 13], [14, 13]]) k.cyl(.25, .3, .5, D, x, 1.6, z, STEEL, 8).bulb(.2, x, 1.95, z, [.35, 1, .8]); return k;
+    }));
+    if (o.ship) { o.ship.position.set(0, 1.4 + 2.05, 0); g.add(o.ship); } const weld = halo(o.glowT, [.6, .85, 1], 6, 3.2, 4.6, 2), top = halo(o.glowT, [1, .75, .42], 26, 0, 12, 0); g.add(weld, top); let last = 0;
+    return {g, tick(t) { top.material.opacity = .30 * (1 - U.uDay.value); weld.material.opacity = o.busy && Math.sin(t * .9) > 0 ? .3 + .7 * Math.abs(Math.sin(t * 47) * Math.sin(t * 29)) : 0; if (o.ship) { o.ship.userData.step(Math.min(.05, Math.max(0, t - last)), 0, 0, 0, 0, 0, 0, true); last = t; } }};
+  },
   yard(o) {
     const g = new THREE.Group(), H = o.H; g.add(solid('yard', o.slope || FLAT, () => { const k = new Kit(), r = rnd(21); for (let i = 0; i < 9; i++) { const x = -30 + (i % 3) * 2.8, z = 27 + (i / 3 | 0) * 2.6; k.box(2.1, 1.6, 1.8, [O, G, TE, W][i % 4], x, .7, z, r() * .4, PAINT, .1); } for (let i = 0; i < 7; i++) k.cyl(.6, .6, 1.6, i % 2 ? O : TE, 27 + (i % 3) * 1.5, .8, 24 + (i / 3 | 0) * 1.5, PAINT, 14); return k; }));
     const car = solid('rover', o.slope || FLAT, () => { const k = new Kit(); k.box(2.8, .5, 5.4, G, 0, 1.3, 0, 0, STEEL, .15).box(2.7, 1.7, 2.6, W, 0, 2.3, -1.1, 0, PAINT, .4).box(2.75, .9, 1.7, D, 0, 2.6, -1.7, 0, GLASS, .35).box(2.6, 1, 2.3, O, 0, 1.9, 1.5, 0, PAINT, .15).bar([1.1, 3, -.2], [1.1, 5, -.2], .05).lit(.5, .25, .1, .9, 1.7, -2.75, [1, .95, .8]).lit(.5, .25, .1, -.9, 1.7, -2.75, [1, .95, .8]).lit(2.4, .12, .08, 0, 1.6, 2.72, [1, .15, .08]); for (const s of [1, -1]) for (const z of [-1.9, 0, 1.9]) k.add(new THREE.CylinderGeometry(.72, .72, .55, 16), D, CONC, M(s * 1.55, .72, z, 0, 0, Math.PI / 2)).add(new THREE.CylinderGeometry(.34, .34, .6, 10), ST, STEEL, M(s * 1.55, .72, z, 0, 0, Math.PI / 2)); return k; }); g.add(car);
@@ -396,4 +408,4 @@ export const MODULE = {
   },
 };
 // Where the modules stand around the deposit; the landing plate is in front (+z).
-export const SPOT = {focus: [64, 34], mine: [0, 0], radar: [-52, -22], lab: [58, -26], pad: [-62, 34], mast: [12, -66], plate: [0, 62]};
+export const SPOT = {focus: [64, 34], dock: [52, 82], mine: [0, 0], radar: [-52, -22], lab: [58, -26], pad: [-62, 34], mast: [12, -66], plate: [0, 62]};

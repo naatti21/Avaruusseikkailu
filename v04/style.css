@@ -60,6 +60,7 @@ body:not(.intro) #msg{display:none}
 #res i,.cost i,.site i{width:9px;height:9px;border-radius:2px;transform:rotate(45deg);display:inline-block;flex:none}
 #res b{font-size:14px;line-height:1.15;font-variant-numeric:tabular-nums}#res small{grid-column:1/3;font-size:10.5px;opacity:.8;line-height:1.15}
 #goal{position:fixed;left:8px;right:8px;max-width:420px;top:calc(env(safe-area-inset-top) + 126px);font-size:13px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.6);pointer-events:none}
+#goal small{display:block;font-size:11px;letter-spacing:.04em;color:#ffd27a;line-height:1.25}#goal span{font-weight:600}.site.safe{border-color:rgba(122,255,208,.35)}
 #gain{position:fixed;left:0;right:0;top:44%;text-align:center;pointer-events:none;font-weight:700;font-size:19px;text-shadow:0 1px 4px #000}
 #gain div{animation:gn 2.2s ease-out forwards}@keyframes gn{0%{opacity:0;transform:translateY(14px)}12%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translateY(-46px)}}
 #scan{right:78px;width:86px;height:42px;border-radius:21px;font-weight:700;font-size:12px;padding:0;bottom:calc(env(safe-area-inset-bottom) + 122px);background:rgba(20,110,90,.62);border-color:rgba(122,255,208,.6)}

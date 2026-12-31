@@ -9,6 +9,8 @@ export const PLANETS = [
    biome: {ice: [-22000, -14000], crystal: [20000, -22000], canyon: [26000, 14000], volcano: [-24000, 29000], geyser: [3000, -3000]}},
   {id: 'louhi', name: 'Louhi', off: [204800, 122880], tower: [-57000, 14000],
    biome: {ice: [24000, 21000], crystal: [-21000, 19000], canyon: [-23000, -17000], volcano: [21000, -20000], geyser: [-2000, 4000]}},
+  {id: 'tuonela', name: 'Tuonela', off: [-204800, 122880], tower: [21000, 54000],
+   biome: {ice: [-24000, 13000], crystal: [1000, -27000], canyon: [25000, -13000], volcano: [21000, 20000], geyser: [-3000, -1000]}},
 ];
 // The current planet's values. setPlanet() copies into these same arrays, so holders stay valid.
 export const BIOME = Object.fromEntries(Object.entries(PLANETS[0].biome).map(([k, v]) => [k, [...v]]));

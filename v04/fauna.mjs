@@ -44,7 +44,7 @@ export function bellGeo(three, kitGeo, mat4, LOW) {
 }
 
 // ---------- Steered animals ----------
-const SKIN = [[[.30, .19, .10], [.78, .62, .38]], [[.16, .08, .24], [.80, .38, .40]]], RAY = [[[.05, .14, .24], [.70, .82, .86]], [[.22, .05, .13], [.95, .62, .42]]];
+const SKIN = [[[.30, .19, .10], [.78, .62, .38]], [[.16, .08, .24], [.80, .38, .40]], [[.05, .10, .13], [.70, .86, .84]]], RAY = [[[.05, .14, .24], [.70, .82, .86]], [[.22, .05, .13], [.95, .62, .42]], [[.04, .05, .10], [.55, 1, .90]]];
 const FS = `precision highp float;varying vec3 vN,vV,vO,vC;varying float vG;uniform vec3 uA,uB;
 ` + SKY + `
 void main(){float L=length(vV);vec3 vd=vV/L,N=normalize(vN);if(dot(N,vd)>0.)N=-N;vec3 w=abs(N);vec2 u=w.y>.6?vO.xz:w.x>w.z?vO.zy:vO.xy;vec4 a=texture2D(uDet,u/2.4),b=texture2D(uDet,u/9.+.2);

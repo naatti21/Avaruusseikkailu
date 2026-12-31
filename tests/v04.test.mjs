@@ -145,13 +145,13 @@ test('save: bases survive, old saves get defaults, broken values are bounded', (
   const r = G.restore(G.save(s, 777)); assert.deepEqual(r.eco.sites['0:0'], s.eco.sites['0:0']); assert.equal(r.eco.stock.metalli, 30); assert.equal(r.eco.at, 777); assert.equal(r.site, '0:0');
   const old = G.restore(JSON.stringify({schema: 1, found: ['ice'], feats: ['land'], pos: {x: 1, y: 2, z: 3}})); assert.deepEqual(old.found, ['ice']); assert.equal(old.planet, 0); assert.deepEqual(old.eco.stock, B.fresh().stock);
   const bad = G.restore(JSON.stringify({schema: 1, planet: 1, eco: {stock: {metalli: -5, vesi: 'x'}, up: {scan: 99}, sites: {'0:0': {mine: 9, s: 1e9}, '0:1': {radar: 1}, '9:9': {mine: 1}}}}));
-  assert.equal(bad.planet, 0, 'planet 1 not reachable'); assert.equal(bad.eco.stock.metalli, 0); assert.equal(bad.eco.up.scan, 5); assert.equal(bad.eco.sites['0:0'].mine, 5); assert.equal(bad.eco.sites['0:0'].s, 1800); assert.equal(bad.eco.sites['0:1'].radar, 0); assert.ok(!bad.eco.sites['9:9']);
+  assert.equal(bad.planet, 0, 'planet 1 not reachable'); assert.equal(bad.eco.stock.metalli, 0); assert.equal(bad.eco.up.scan, 7); assert.equal(bad.eco.sites['0:0'].mine, 5); assert.equal(bad.eco.sites['0:0'].s, 1800); assert.equal(bad.eco.sites['0:1'].radar, 0); assert.ok(!bad.eco.sites['9:9']);
 });
 test('sound buffers: finite, no clipping, no direct offset, loops close without a click', () => {
   const sr = 8000; for (const k in RENDER) { const d = RENDER[k](sr); let sum = 0, pk = 0; for (const v of d) { assert.ok(Number.isFinite(v), k); sum += v; pk = Math.max(pk, Math.abs(v)); } assert.ok(pk > .3 && pk <= 1, k + ' peak ' + pk); assert.ok(Math.abs(sum / d.length) < .02, k + ' offset'); }
 });
 test('drones keep working on the planet left behind, also right after loading a save', () => {
-  const lists = G.allSites(), s = G.initialState(); assert.equal(lists.length, 2); assert.equal(T.UNI.uOff.value[0], 0, 'terrain is back on planet 0');
+  const lists = G.allSites(), s = G.initialState(); assert.equal(lists.length, 3); assert.equal(T.UNI.uOff.value[0], 0, 'terrain is back on planet 0');
   s.eco = rich(); B.reveal(s.eco, lists[1], 0, 0, 1e6); B.build(s.eco, '1:0', 'mine'); B.build(s.eco, '1:0', 'pad');
   const r = G.restore(G.save(s, 1000)), m = r.eco.stock.metalli; assert.equal(r.planet, 0);
   B.offline(r.eco, 1000 + 3600e3, B.links(r.eco, G.allSites())); assert.equal(Math.round(r.eco.stock.metalli - m), 1200); assert.equal(r.eco.sites['1:0'].s, 0);
@@ -293,7 +293,7 @@ test('missions: moving gates, fragile cargo and the low flight alarm', () => {
 const grown = (over = {}) => { const e = B.fresh(); for (const k of B.KINDS) e.stock[k] = 1e5; e.sites['0:0'] = {mine: 3, radar: 1, lab: 1, pad: 1, mast: 1, focus: '', s: 0, ...over}; return e; };
 test('growth: new levels, specialities and ship branches open only after the first signal mast', () => {
   const e = grown({mast: 0}); assert.ok(!B.advanced(e)); assert.match(B.blocked(e, '0:0', 'mine'), /signaalimaston/); assert.match(B.blockedFocus(e, '0:0', 'refinery'), /signaalimaston/); assert.match(B.blockedPerk(e, 'fast', 1), /signaalimaston/); assert.ok(!B.setFocus(e, '0:0', 'refinery') && !B.buyPerk(e, 'fast', 1) && !B.build(e, '0:0', 'mine'));
-  const a = grown(); assert.ok(B.build(a, '0:0', 'mine') && B.build(a, '0:0', 'mine')); assert.equal(a.sites['0:0'].mine, 5); assert.equal(B.blocked(a, '0:0', 'mine'), 'Valmis'); assert.match(B.blockedPerk(a, 'fast', 1), /tason 2/); a.up.engine = 3; assert.match(B.blockedUp(a, 'engine'), /tason 2/);
+  const a = grown(); assert.ok(B.build(a, '0:0', 'mine')); assert.match(B.blocked(a, '0:0', 'mine'), /Louhella/); a.sites['1:0'] = {...a.sites['0:0'], mine: 1, radar: 0, lab: 0, pad: 0, mast: 0}; assert.ok(B.build(a, '0:0', 'mine')); assert.equal(a.sites['0:0'].mine, 5); assert.equal(B.blocked(a, '0:0', 'mine'), 'Valmis'); assert.match(B.blockedPerk(a, 'fast', 1), /tason 2/); a.up.engine = 3; assert.match(B.blockedUp(a, 'engine'), /tason 2/);
   assert.ok(B.build(a, '0:0', 'lab')); assert.ok(B.upgrade(a, 'engine')); assert.ok(!B.upgrade(a, 'engine')); assert.match(B.blockedPerk(a, 'fast', 2), /askel/); assert.ok(B.buyPerk(a, 'fast', 1) && B.buyPerk(a, 'fast', 2) && !B.buyPerk(a, 'fast', 3)); assert.ok(B.build(a, '0:0', 'lab') && B.buyPerk(a, 'fast', 3)); assert.ok(B.engine(a) > B.upVal(a, 'engine'));
   assert.ok(!B.buyPerk(a, 'haul', 3)); B.buyPerk(a, 'haul', 1); B.buyPerk(a, 'haul', 2); assert.ok(B.buyPerk(a, 'haul', 3)); assert.equal(a.master, 'haul'); assert.ok(!B.perk(a, 'fast', 3) && B.perk(a, 'fast', 2), 'one mastery at a time, earlier steps stay');
 });
@@ -312,4 +312,47 @@ test('missions: near the edge of the flying area every target stays inside it', 
   const flat = {sample: () => ({h: 50, lava: 0}), ground: () => 50, free: () => true, bases: [{x: 0, z: 0}]}, p = {...Y.fresh(), xp: 100}; let n = 0, far = 0;
   for (let s = 1; s < 400; s++) { p.seed = s; const a = s * 2.4, S = {...craft(Math.sin(a) * 163000, 600, Math.cos(a) * 163000, a + Math.PI, 0), landed: false}; for (const o of Y.offers(p, flat, S.x, S.z, a + Math.PI)) { const m = Y.start(o, p, flat, S); for (const q of [...(m.gates || []), ...(m.spots || []), ...(m.orbs || []), ...(m.caps || []), m.site, m.base, m.lost].filter(Boolean)) { far = Math.max(far, Math.hypot(q.x, q.z)); n++; } } }
   assert.ok(n > 1000, `${n}`); assert.ok(far > 160000 && far < G.WORLD - 200, `${far}`);
+});
+
+// ---------- The story and the new ship ----------
+const Z = await import('../v04/story.mjs');
+const site = (o = {}) => ({mine: 1, radar: 0, lab: 0, pad: 0, mast: 0, focus: '', s: 0, ...o});
+const full = () => { const e = B.fresh(); for (const k in e.stock) e.stock[k] = 1e6; return e; };
+test('story: the whole tale can be played to the end, and every step has a goal', () => {
+  const e = full(), ids = []; let planet = 0; e.sites['0:0'] = site({lab: 1, pad: 1, mine: 3});
+  for (let n = 0; n < 80; n++) {
+    const ctx = {planet, plans: true, last: planet === 2}, g = Z.goal(e, ctx); assert.ok(g.text && g.id, JSON.stringify(g)); ids.push(g.id); if (g.ch === Z.LAST) break;
+    if (g.id === 'scan' || g.id === 'mine') e.sites[planet + ':0'] = site();
+    else if (g.id === 'kinds') for (let i = 0; i < 4; i++) e.sites[planet + ':' + i] ||= site();
+    else if (g.id === 'pad' || g.id === 'lab' || g.id === 'mast') { assert.equal(B.blocked(e, planet + ':0', g.id, ctx), ''); B.build(e, planet + ':0', g.id, ctx); }
+    else if (g.id === 'lab2') B.build(e, '0:0', 'lab'); else if (g.id === 'shield') B.upgrade(e, 'shield');
+    else if (g.id === 'hangar') assert.ok(B.setFocus(e, '0:0', 'hangar'));
+    else if (g.id === 'part') assert.ok(Z.buildPart(e, g.part), g.part);
+    else if (g.id === 'crew') { assert.equal(Z.seek(e, planet).id, g.who); Z.advance(e, g.who); }
+    else if (g.id === 'travel') { const to = g.ch === 2 ? 0 : g.ch === 3 ? 1 : 2; assert.notEqual(to, planet); assert.ok(B.reachable(e, to)); planet = to; if (to === 2) Z.choose(e, 'sampo'); }
+    else if (g.id === 'home') assert.ok(Z.finish(e)); else assert.fail('no way on from ' + g.id);
+  }
+  assert.equal(Z.chapter(e), Z.LAST); assert.equal(Z.safeCount(e), 6); assert.ok(ids.includes('home'));
+});
+test('story: parts come only from missions, and each needs its blueprint and the hull', () => {
+  const e = full(); e.sites['0:0'] = site({mast: 1, focus: 'hangar'}); assert.match(Z.blockedPart(e, 'hull'), /Veikko/); assert.ok(!Z.buildPart(e, 'hull')); e.story.crew.veikko = 2; e.stock.osa = 3; assert.match(Z.blockedPart(e, 'hull'), /Osia puuttuu 5/); assert.equal(Z.goal(e, {planet: 0}).id, 'osa');
+  e.stock.osa = 8; assert.ok(Z.buildPart(e, 'hull')); assert.equal(e.stock.osa, 0); assert.ok(!Z.choose(e, 'sampo')); assert.ok(!B.reachable(e, 2));
+  const p = Y.fresh(), m = {type: 'drop', stars: 2, mod: 'wind', mul: 1.4}; assert.equal(Y.reward(p, m, B.KINDS).parts, 3); assert.equal(Y.reward(p, {type: 'drop', stars: 0}, B.KINDS).parts, 0); const c = p.crew; Y.reward(p, {type: 'rescue', stars: 3, mod: '', mul: 1, story: 'veikko'}, B.KINDS); assert.equal(p.crew, c, 'a story rescue does not add a hired hand');
+});
+test('story: every flight starts on dry land inside the flying area and can be flown', () => {
+  for (const c of Z.CREW) { T.setPlanet(c.planet); const e = full(); e.sites['0:0'] = site({mast: 1}); e.sites['1:0'] = site({mast: 1}); e.sites['2:0'] = site({mast: 1}); for (const o of Z.CREW) { if (o === c) break; e.story.crew[o.id] = 9; }
+    for (let i = 0; i < c.legs.length; i++) { const env = {sample: (x, z) => T.sample(x, z), ground: T.ground, free: () => true, bases: [{x: 0, z: 0}]}, o = Z.offer(e, c.id, env), S = {...craft(o.x + 3000, 600, o.z + 3000, 0, 0), landed: false}; assert.equal(o.story, c.id); assert.ok(T.height(o.x, o.z) > 5, c.id + i); assert.ok(Math.hypot(o.x, o.z) < Y.START_MAX); const m = Y.start(o, Y.fresh(), env, S); assert.equal(m.story, c.id); assert.ok(m.limit > 40, c.id + i + " " + m.limit); Z.advance(e, c.id); }
+    assert.ok(Z.isSafe(e, c.id)); assert.equal(Z.offer(e, c.id, null), null); }
+  T.setPlanet(0);
+});
+test('story: saves keep it, older saves get their stars as first parts and lose nothing', () => {
+  const s = G.initialState(); s.eco = full(); for (let p = 0; p < 3; p++) s.eco.sites[p + ':0'] = site({mast: 1}); s.eco.up.shield = 1; for (const k of B.SHIP_PARTS) s.eco.story.parts[k] = 1; for (const c of Z.CREW) s.eco.story.crew[c.id] = c.legs.length; Z.choose(s.eco, 'sampo'); s.eco.story.seen = 6; s.planet = 2;
+  const r = G.restore(G.save(s, 5)); assert.equal(r.planet, 2); assert.deepEqual(r.eco.story, s.eco.story); assert.equal(Z.chapter(r.eco), 6);
+  const d = JSON.parse(G.save(s, 5)); delete d.eco.story; delete d.eco.stock.osa; d.eco.up = {scan: 5, engine: 5, crane: 5, shield: 1}; d.mis.xp = 30; d.planet = 1; const o = G.restore(JSON.stringify(d)); assert.equal(o.planet, 1); assert.equal(o.eco.up.engine, 5); assert.equal(o.eco.stock.osa, 8); assert.equal(Z.chapter(o.eco), 2); assert.equal(o.eco.story.seen, 1);
+  const bad = B.unpack({story: {crew: {veikko: 'x', '<b>': 3}, parts: {hull: 1}, sampo: true, end: true, seen: 99}}); assert.deepEqual(bad.story.crew, {veikko: 0}); assert.ok(!bad.story.sampo && !bad.story.end); assert.equal(bad.story.seen, 9);
+});
+test('Sampo: grows part by part, flies on its own terms and stays light enough', async () => {
+  const THREE = loadThree(), M2 = await import('../v04/models.mjs'); M2.init(THREE, null); const U = {uTime: {value: 0}}, count = g => { let n = 0; g.traverse(o => { if (o.geometry) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return n; }; let last = 0; const have = {};
+  for (const k of B.SHIP_PARTS) { have[k] = 1; const g = M2.sampo(null, U, {...have}), n = count(g); assert.ok(n > last, k); last = n; for (let i = 0; i < 5; i++) g.userData.step(.016, 1, 1, .5, .5, 1, 0, false); g.traverse(o => { if (o.geometry) for (const v of o.geometry.attributes.position.array) assert.ok(Number.isFinite(v)); }); }
+  assert.ok(last < 45000, `${last}`); const e = full(), v = B.engine(e); for (const k of B.SHIP_PARTS) e.story.parts[k] = 1; assert.ok(Z.choose(e, 'sampo')); assert.ok(B.engine(e) > v); assert.ok(Z.choose(e, 'kiuru') && B.engine(e) === v);
 });
