@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Avaruusseikkailu · Rahtikierros</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="intro">
+<canvas id="gl"></canvas><canvas id="hud"></canvas>
+<div id="top">
+  <div id="left"><div id="goal"></div><button id="target" type="button">KOHDE ▸</button></div>
+  <div id="right"><div id="stats"></div><button id="inv" type="button">Veto = nokka ylös</button></div>
+</div>
+<div class="ctl" id="stick"><div id="knob"></div></div>
+<div class="ctl" id="mid">
+  <div class="row"><button class="b" id="rl" type="button" aria-label="Kallista vasemmalle">⟲</button><button class="b" id="rr" type="button" aria-label="Kallista oikealle">⟳</button></div>
+  <button class="b" id="cruise" type="button">MATKALENTO</button>
+  <button class="b" id="jump" type="button" hidden>HYPPY</button>
+</div>
+<div class="ctl" id="thr" aria-label="Kaasu"><div id="thrFill"></div><div id="thrZero"></div></div>
+
+<section id="dock" hidden>
+  <header><div><div class="kicker" id="stType"></div><h1 id="stName"></h1></div><div id="stRes"></div></header>
+  <div id="report" role="status"></div>
+  <nav id="tabs"><button data-tab="jobs" type="button">Tehtävät</button><button data-tab="market" type="button">Kauppa</button><button data-tab="yard" type="button">Telakka</button></nav>
+  <div id="pane"></div>
+  <footer><button id="launch" type="button">Lähde lentoon</button></footer>
+</section>
+
+<div id="msg"><h1>Rahtikierros</h1>
+  <p>Olet rahtilentäjä Kestrelin järjestelmässä. Ota rahtitehtäviä, käy kauppaa asemien välillä ja paranna alusta. Vela-järjestelmässä maksetaan paremmin, mutta siellä liikkuu merirosvoja.</p>
+  <p>Vasen peukalo ohjaa ja oikea liukusäädin on kaasu. Matkalento hidastuu itsestään kohteen lähellä. Telakkaan lennetään aseman keskiakselin vihreästä aukosta alle 40 m/s nopeudella. Jos merirosvo keskeyttää matkalennon, pidä vihreä pakosuunta tähtäimessä.</p>
+  <p class="small">Tietokoneella: W/S nokka, A/D kääntö, Q/E kallistus, R/F kaasu, C matkalento, J hyppy, T kohde.</p>
+  <button id="go" type="button">Asemalle</button><div id="load"></div></div>
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
