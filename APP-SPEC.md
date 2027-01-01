@@ -25,6 +25,14 @@ Combat is optional and not the primary loop.
 - Rendered 2D canvas with perspective effects: flight-feel validation, NOT a 3D physics engine.
 - No multiplayer, NPC combat, smuggling, politics, procedural billions of systems or backend yet.
 
+## Alpha 0.2: courier career loop (2026-12-15)
+- Fifth system Cinder Outpost (third station), linked to Kestrel Port and Orion Reach.
+- After the tutorial delivery each station has a deterministic board of 3 courier contracts. The board depends only on the station and the number of completed contracts, so reloading cannot reroll it. One contract in the hold at a time; pay on docking at the destination; abandoning is free and pays nothing.
+- Reward = 40 + 50/hop + cargo bonus + small variation + 10 per rank level; always well above the fuel cost (12 cr/hop).
+- Rank by deliveries: Harjoittelija 0, Kuriiri 2, Luotettu kuriiri 5, Tähtikuriiri 9.
+- Big fuel tank (9 units, 180 cr) and "refuel to full".
+- Save schema 2 in the same localStorage key; schema 1 saves migrate (contract null, 0 contracts, small tank). Tampered contracts are dropped on load.
+
 ## Acceptance
 1. Mobile viewport (~360–430 px) is navigable without hidden menus.
 2. Courier delivers and pays exactly once, reload does not duplicate reward.

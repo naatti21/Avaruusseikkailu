@@ -1,8 +1,8 @@
 # Avaruusseikkailu
 
-Mobiilille suunniteltu avaruusseikkailu – ensimmäinen pieni peliprototyyppi (v0.1).
+Mobiilille suunniteltu avaruusseikkailu – pieni peliprototyyppi (alpha 0.2).
 
-Pelin ydinsilmukka: ota kuljetustehtävä, hyppää tähtikartalta, lennä vapaasti lähialueella, telakoidu; tutki kauempana tuntematon planeetta, skannaa ja anna sille oma nimi.
+Pelin ydinsilmukka: ota kuljetussopimus aseman tehtävätaululta, hyppää tähtikartalta, lennä vapaasti lähialueella, telakoidu ja nouse kuriiriarvossa; tutki kauempana tuntematon planeetta, skannaa ja anna sille oma nimi.
 
 ## Kokeilu paikallisesti
 Tarvitset Node.js:n ja paikallisen HTTP-palvelimen (esimerkiksi python3 -m http.server 8000). Avaa http://localhost:8000/ selaimessa. Pelitila tallentuu selaimen localStorageen.

@@ -1,5 +1,6 @@
-import {SYSTEMS,LINKS,MAX_FUEL,system,linked,generatedName,targetAngles,initialState,restore,
-  acceptMission,launch,jump,dock,refuel,emergencyTow,upgradeScanner,scan,scanReady,nameDiscovery,clamp,bodyName} from './game-core.mjs';
+import {SYSTEMS,LINKS,TANK_PRICE,BIG_TANK_FUEL,system,linked,generatedName,targetAngles,initialState,restore,
+  acceptMission,launch,jump,dock,refuel,refuelFull,emergencyTow,upgradeScanner,upgradeTank,scan,scanReady,nameDiscovery,clamp,bodyName,
+  board,acceptContract,abandonContract,fuelMax,rank,deliveries,cargoName} from './game-core.mjs';
 
 const $=id=>document.getElementById(id);
 const canvas=$('space'),ctx=canvas.getContext('2d');
@@ -27,7 +28,7 @@ function screen(view){viewport.dataset.view=view;}
 function render(){
   $('where').textContent=system(state.system).name;
   $('credits').textContent=state.credits+' cr';
-  $('fuel').textContent='⚡ '+state.fuel+'/'+MAX_FUEL;
+  $('fuel').textContent='⚡ '+state.fuel+'/'+fuelMax(state);
   $('sector').textContent=state.system.toUpperCase();
   $('distance').textContent=state.scene==='flight'?Math.round(state.distance)+' km':'TELAKOITU';
   document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false');});
@@ -38,28 +39,48 @@ function render(){
   else renderFlight();
   $('notice').textContent=feedback;
 }
+function contractLine(c){return cargoName(c.cargo)+' → '+system(c.to).name;}
 function renderStation(){
   screen('station');$('hint').textContent='';
-  const art=el('div','station-overlay'),emblem=el('div','station-emblem','✦');
-  art.append(emblem);overlay.append(art);
+  const art=el('div','station-overlay');overlay.append(art);
+  const contracts=board(state,state.system);
   if(state.system==='kestrel'&&state.mission==='available'){
     title('Kuljetustarjous · 240 cr','Toimita lääkintäpaketti Vela Junctioniin. Ei aikarajaa, ei pakollista taistelua.','ASEMAN TEHTÄVÄTAULU');
+    art.append(el('div','station-emblem','✦'));
     button('Ota kuljetus',()=>update(acceptMission(state),'Lasti siirretty alukseen.'),'primary');
   }else if(state.mission==='accepted'){
     title('Lääkintälastia kyydissä','Määränpää: Vela Junction. Avaa kartta ja hyppää seuraavaan järjestelmään.','AKTIIVINEN TEHTÄVÄ');
-  }else if(state.mission==='delivered'){
-    title('Toimitus onnistui','240 krediittiä maksettu. Voit jatkaa tutkimaan Orion Reachin tai Nyx Driftin kartoittamattomia planeettoja.','TEHTÄVÄ SUORITETTU');
-  }else{title('Telakoitu asemalle','Lennä vapaasti lähistöllä tai valitse hyppy tähtikartalta.','ASEMA');}
+    art.append(el('div','station-emblem','✦'));
+  }else if(state.contract){
+    const c=state.contract;
+    title(contractLine(c),'Palkkio '+c.reward+' cr maksetaan, kun telakoidut '+system(c.to).name+'iin. Reitti: '+c.hops+' hyppyä.','LASTI KYYDISSÄ');
+    art.append(el('div','station-emblem','▣'));
+  }else if(contracts.length){
+    const r=rank(state);
+    title(system(state.system).name+' · tehtävätaulu','Valitse yksi kuljetus. Taulu vaihtuu jokaisen toimituksen jälkeen. '+
+      (r.next?'Arvo: '+r.name+' · vielä '+r.next+' toimitusta → '+r.nextName+'.':'Arvo: '+r.name+' · korkein arvo saavutettu.'),'KULJETUSSOPIMUKSET');
+    art.classList.add('board');
+    for(const c of contracts){
+      const card=el('button','contract');card.type='button';
+      card.append(el('strong','',cargoName(c.cargo)),el('span','to','→ '+system(c.to).name+' · '+c.hops+(c.hops===1?' hyppy':' hyppyä')),el('span','pay',c.reward+' cr'));
+      card.addEventListener('click',()=>update(acceptContract(state,c.id),'Sopimus otettu: '+contractLine(c)+'.'));
+      art.append(card);
+    }
+  }else{title('Telakoitu asemalle','Lennä vapaasti lähistöllä tai valitse hyppy tähtikartalta.','ASEMA');art.append(el('div','station-emblem','✦'));}
   button('Lähde lentoon',()=>{tab='cockpit';update(launch(state),'Vedä näkymää sormella ja tutki ympäristöä.');},'primary');
-  if(state.fuel<MAX_FUEL)button('Tankkaa +1 · 12 cr',()=>update(refuel(state),'Polttoainetta lisätty.'),'secondary');
+  if(state.fuel<fuelMax(state))button('Tankkaa täyteen',()=>{const n=refuelFull(state);update(n,n===state?'Ei varaa polttoaineeseen.':'Tankattu: ⚡ '+n.fuel+'/'+fuelMax(n)+'.');},'secondary');
   if(state.scanner===1)button('Skanneri II · 120 cr',()=>update(upgradeScanner(state),'Skanneri päivitetty.'),'secondary',state.credits<120);
+  if(state.tank===1&&state.mission==='delivered')button('Iso tankki ⚡'+BIG_TANK_FUEL+' · '+TANK_PRICE+' cr',()=>update(upgradeTank(state),'Iso tankki asennettu.'),'secondary',state.credits<TANK_PRICE);
+  if(state.contract)button('Peru sopimus',()=>update(abandonContract(state),'Sopimus peruttu, lasti jätettiin asemalle.'),'secondary');
 }
 function renderFlight(){
   screen('flight');
   const s=system(state.system),found=state.discoveries[state.system]?.found;
   if(s.station){
     title('Vapaa lähilento','Tutki ympäristöä vetämällä sormella. Voit käyttää avustettua telakointia milloin tahansa.','OHJAAMO');
-    button('Avustettu telakointi',()=>update(dock(state),state.system==='vela'&&state.mission==='accepted'?'Toimitus valmis! +240 cr':'Telakointi onnistui.'),'primary');
+    const c=state.contract;
+    if(c)title('Vapaa lähilento',c.to===state.system?'Lasti on perillä: telakoidu ja saat '+c.reward+' cr.':'Lastin kohde: '+system(c.to).name+'. Avaa kartta ja hyppää.','OHJAAMO');
+    button('Avustettu telakointi',doDock,'primary');
   }else if(found){
     title(bodyName(state,state.system)+' · kartoitettu','Planeetta löytyy tutkimuslokista. Data palkittiin 70 krediitillä.','TUTKIMUSTULOS');
     if(!state.discoveries[state.system].customName)button('Nimeä planeetta',showNaming,'primary');
@@ -75,6 +96,15 @@ function renderFlight(){
   $('hint').textContent=s.station?'Vapaa lento · kartta = seuraava hyppy':
     'Vedä sormella suuntaa · pidä eteenpäin lähestyäksesi';
 }
+function doDock(){
+  const before=state,next=dock(state);
+  let msg='Telakointi onnistui.';
+  if(before.mission==='accepted'&&next.mission==='delivered')msg='Toimitus valmis! +240 cr';
+  else if(before.contract&&!next.contract)msg='Toimitus valmis! +'+before.contract.reward+' cr';
+  const r0=rank(before),r1=rank(next);
+  if(r1.level>r0.level)msg+=' · Uusi arvo: '+r1.name+'!';
+  update(next,msg);
+}
 function renderMap(){
   screen('map');$('hint').textContent='';
   title('Tähtikartta','Napauta yhteydessä olevaa järjestelmää hypätäksesi sinne. Yksi hyppy kuluttaa yhden polttoaineyksikön.','AUTOPILOTTI');
@@ -88,7 +118,9 @@ function renderMap(){
   for(const item of SYSTEMS){
     const btn=el('button','map-node'+(item.id===state.system?' current':''),item.name);
     btn.style.left=item.x+'%';btn.style.top=item.y+'%';btn.type='button';
-    const small=el('small','',item.id===state.system?'NYKYINEN':item.body?'TUTKIMUS':'ASEMA');
+    const target=state.contract?.to===item.id||(state.mission==='accepted'&&item.id==='vela');
+    if(target)btn.classList.add('target');
+    const small=el('small','',item.id===state.system?'NYKYINEN':target?'LASTIN KOHDE':item.body?'TUTKIMUS':'ASEMA');
     btn.append(small);btn.disabled=item.id===state.system||!linked(state.system,item.id)||state.fuel===0;
     btn.addEventListener('click',()=>{const next=jump(state,item.id);tab='cockpit';update(next,'Hyppy suoritettu: '+item.name);});
     map.append(btn);
@@ -104,7 +136,10 @@ function renderLog(){
   title('Tutkimus- ja tehtäväloki','Kaikki löydöt ja oma eteneminen tallennetaan tähän selaimeen. Online-yhteyttä ei vielä ole.','PAIKALLINEN TALLENNUS');
   const list=el('div','log-overlay');
   list.append(el('div','log-row','Tehtävä: '+(state.mission==='available'?'Ei aloitettu':state.mission==='accepted'?'Lääkintätoimitus kesken':'Lääkintätoimitus suoritettu')));
-  list.append(el('div','log-row','Skanneri: taso '+state.scanner+' · hypyt: '+state.flights));
+  const r=rank(state);
+  list.append(el('div','log-row','Arvo: '+r.name+' · toimituksia '+deliveries(state)+(r.next?' · seuraava arvo '+r.next+' toimituksen päästä':'')));
+  if(state.contract)list.append(el('div','log-row','Lasti: '+contractLine(state.contract)+' · '+state.contract.reward+' cr'));
+  list.append(el('div','log-row','Skanneri: taso '+state.scanner+' · tankki ⚡'+fuelMax(state)+' · hypyt: '+state.flights));
   if(!found.length)list.append(el('div','log-row','Ei löydettyjä planeettoja vielä.'));
   for(const id of found){
     const row=el('div','log-row',bodyName(state,id));
